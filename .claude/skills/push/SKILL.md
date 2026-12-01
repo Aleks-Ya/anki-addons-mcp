@@ -1,132 +1,108 @@
 ---
 name: push
-description: Push the main branch and see it through green — verify a clean tree, upgrade deps and run ruff, mypy and pytest locally, push, wait for the GitHub Actions "Unit-tests" workflow and fix any failures, then wait for the SonarCloud analysis of the pushed commit, review its issues on the new code and fix them. Use when the user says "push", "/push", or asks to push and make sure CI/Sonar are clean.
-allowed-tools: Bash(uv *) Bash(gh run *) Bash(git *) Bash(curl *) Bash(python3 *)
+description: Push the main branch and see it through green on its own — verify a clean tree, upgrade deps and run ruff, mypy and pytest locally, commit uv.lock, push (rebasing when the remote is ahead), wait for the GitHub Actions "Unit-tests" workflow and fix any failures, then wait for the SonarCloud analysis of the pushed commit and fix its issues on the new code. Asks the user only in severe cases. Use when the user says "push", "/push", or asks to push and make sure CI/Sonar are clean.
+allowed-tools: Bash(uv *) Bash(gh run *) Bash(git *) Bash(python3 *)
 disable-model-invocation: true
 ---
 
 # push
 
-Push `main` and drive it to a fully green state: CI passing and no new SonarCloud issues. Work through the steps in order; stop and report if a step can't be completed.
+Push `main` and drive it to a fully green state: CI passing and no open SonarCloud issues on the changed code.
 
-## 1. Verify a clean working tree
+**Autonomy.** The skill fixes, commits and pushes whatever it finds without asking for confirmation: the `uv.lock`
+upgrade, ruff, mypy and test failures, CI failures and Sonar issues. It asks the user (`AskUserQuestion`) only in the
+[severe cases](#severe-cases-ask-the-user). Each fix is its own commit with a descriptive subject in the repo's
+style (`git log --oneline`); never amend or rewrite a commit.
 
-```bash
-git status --porcelain
-```
+Scripts (in `.claude/skills/push/scripts/`, run from the repo root with `uv run python <script>`; `<s>` below stands
+for that directory):
 
-- If the output is **empty**, the tree is clean — continue.
-- If there is **any** output, there are uncommitted or untracked files. **Stop.** Do not push. Report the uncommitted files to the user and ask whether to commit them (and how) before pushing. Never commit on the user's behalf here unless they explicitly ask.
+| Script | Does |
+|---|---|
+| `start.py` | Checks that the branch is `main` and the tree is clean |
+| `checks.py [--no-upgrade]` | `uv lock --upgrade` (unless `--no-upgrade`) and `uv sync`; ruff, mypy, pytest (all three, with the tail of each failure); the package changes in `uv.lock`; when all pass, commits a changed `uv.lock` as `Upgrade dependencies` |
+| `push.py` | Prints `BASE <sha>` (origin/main before the push) and pushes; when the remote is ahead, rebases onto it, resolving a conflict in `uv.lock` alone by re-locking. Never force-pushes |
+| `ci.py` | Waits for the Unit-tests run of `HEAD`; on failure prints the failed steps and the failed log |
+| `sonar.py --since <BASE>` | Waits until SonarCloud has analyzed `HEAD`, then lists the open issues in the files changed since `<BASE>` |
 
-Also confirm the current branch is `main`:
+Every script ends with a line `GREEN|FIX|SEVERE|TIMEOUT: <message>` and exits with:
 
-```bash
-git rev-parse --abbrev-ref HEAD
-```
+| Exit | Meaning | Action |
+|---|---|---|
+| 0 `GREEN` | done | go on to the next step |
+| 1 `FIX` | something to fix | fix it, commit, and continue as the step says |
+| 2 `SEVERE` | a severe case | ask the user |
+| 3 `TIMEOUT` | an external service didn't answer in time | don't ask: finish and report it |
 
-If not on `main`, stop and ask the user before pushing.
-
-## 2. Upgrade dependencies and run checks locally
-
-Before pushing, sync the environment and run the same checks as CI so failures are caught locally rather than in CI.
-
-```bash
-uv lock --upgrade && uv sync
-uv run ruff check src tests
-uv run mypy
-uv run pytest
-```
-
-- `uv lock --upgrade && uv sync` upgrades every dependency to its latest allowed version, refreshes `uv.lock`, and syncs `.venv` with the project (editable) plus its `dev` dependency group, so `pytest` and the rest of the toolchain are present and up to date. If it changes `uv.lock`, that change must be committed (CI runs `uv sync --locked` and fails on a stale lock).
-- If ruff, mypy or pytest **fails**, **stop.** Do not push. Fix the failures in the working tree first (and, per step 1, don't commit on the user's behalf unless they ask). Re-run the checks until green, then continue.
-
-## 3. Push the main branch
+## 1. Start
 
 ```bash
-git push origin main
+uv run python <s>/start.py
 ```
 
-If the push is rejected (e.g. remote is ahead), a force-push is allowed — but only when the user has explicitly asked for it (e.g. "force push", "/push force"). Use the safer `--force-with-lease`, which refuses to overwrite if the remote has commits you haven't seen:
+## 2. Upgrade and check locally
 
 ```bash
-git push --force-with-lease origin main
+uv run python <s>/checks.py
 ```
 
-Never force-push on your own initiative: if the push is rejected and the user hasn't asked to force, stop and report the rejection instead. Avoid the bare `--force`.
+On `FIX`: fix the code, commit the fix, and rerun with `--no-upgrade`, so the versions don't move while fixing. The
+script commits `uv.lock` only once everything passes. When an upgraded package breaks the code and a fix needs a
+redesign, hold that package back with `uv lock --upgrade-package <pkg>==<previous version>` (the script printed it),
+rerun with `--no-upgrade`, and report the held-back package. Never add an upper bound in `pyproject.toml` without
+asking.
 
-## 4. Wait for GitHub Actions and check success
-
-The push triggers the **Unit-tests** workflow (`.github/workflows/unit-tests.yml`: TruffleHog → Ruff → Mypy → PyTest → SonarCloud Scan). Wait for the run that corresponds to the commit just pushed.
+## 3. Push
 
 ```bash
-# Find the run for the just-pushed commit (it can take a few seconds to appear — re-run if empty)
-gh run list --branch main --commit "$(git rev-parse HEAD)" --workflow unit-tests.yml --limit 1
+uv run python <s>/push.py
 ```
 
-Watch that run to completion (this blocks until the run finishes; always pass the run id — without it
-`gh run watch` prompts to pick a run):
+Remember the `BASE` line of the run that ends `GREEN`. On `FIX` (rebased onto the remote), go back to step 2 with
+`--no-upgrade`, then push again.
+
+## 4. CI
 
 ```bash
-gh run watch <run-id> --exit-status
+uv run python <s>/ci.py   # blocks until the run ends: Bash timeout 600000
 ```
 
-- `gh run watch --exit-status` exits non-zero if the run fails.
-- If it **succeeds**, continue to step 5.
-- If it **fails**, inspect the failing job and fix the errors:
+On `FIX`, read the failed steps and the log:
+
+- An infrastructure failure, with no code-related error in the log (a runner, network or action outage, a
+  cancelled run): rerun it once with `gh run rerun <run-id> --failed`, then run `ci.py` again.
+- Otherwise fix the cause (a failing test, ruff, mypy, a dependency issue), rerun step 2 with `--no-upgrade`, then
+  steps 3 and 4.
+
+## 5. SonarCloud
 
 ```bash
-gh run view <run-id> --log-failed
+uv run python <s>/sonar.py --since <BASE>   # Bash timeout 660000
 ```
 
-Diagnose the failure (failing test, ruff or mypy error, TruffleHog secret finding, dependency issue, etc.), fix it in the working tree, commit, and push again. Then repeat step 4 until the workflow is green. Report clearly what failed and what you changed.
+On `FIX`, fix each listed issue in the code, reading its rule. Only for a genuine false positive add `# NOSONAR` with
+the reason, and say so in the report. Then go through steps 2 (`--no-upgrade`), 3, 4 and 5 again, keeping the first
+`BASE`, so the new issues on all the pushed code are covered.
 
-## 5. Wait for the SonarCloud analysis, then review issues and fix
+## Give up
 
-The workflow's SonarCloud Scan only *uploads* the report (project `Aleks-Ya_anki-addons-mcp`, org `aleks-ya`, https://sonarcloud.io); SonarCloud then processes it in the background, so a green CI run does **not** mean the analysis is done. Querying issues before it finishes returns the previous analysis — stale issues, or a false "clean".
+When the same check still fails after 3 attempts at fixing it, stop and report what was tried.
 
-### 5a. Wait for the analysis of the pushed commit
+## Severe cases: ask the user
 
-After CI is green (step 4), poll SonarCloud every 15 s, for up to 10 min, until its latest analysis is for `HEAD`. Run the poll as a single `python3` command (no shell `for`/`sleep` loop), with a Bash timeout of at least 660000 ms:
+These are the only times the skill asks:
 
-```bash
-python3 -c '
-import json, sys, time, urllib.request
-url = "https://sonarcloud.io/api/project_analyses/search?project=Aleks-Ya_anki-addons-mcp&ps=1"
-for _ in range(40):
-    analyses = json.load(urllib.request.urlopen(url)).get("analyses", [])
-    revision = analyses[0].get("revision") if analyses else None
-    print(time.strftime("%H:%M:%S"), revision, flush=True)
-    if revision == sys.argv[1]:
-        break
-    time.sleep(15)
-else:
-    sys.exit("SonarCloud has not analyzed " + sys.argv[1] + " yet")
-' "$(git rev-parse HEAD)"
-```
-
-- The latest analysis `revision` equals `git rev-parse HEAD`: the analysis is done — continue to 5b.
-- Still not there after ~10 min: stop and report the last revision seen, and point the user to the dashboard (link below). Do not review issues from an older analysis as if they were current.
-
-### 5b. Review issues and fix
-
-Check for open issues introduced on the pushed code:
-
-```bash
-# Open issues for the project (public API; add -H "Authorization: Bearer $SONAR_TOKEN" if needed)
-curl -s 'https://sonarcloud.io/api/issues/search?componentKeys=Aleks-Ya_anki-addons-mcp&resolved=false&statuses=OPEN,CONFIRMED,REOPENED&ps=100' \
-  | python3 -m json.tool
-```
-
-Focus on issues touching the code just pushed (recent `creationDate`, or files in the diff). For each real issue:
-
-- Read the `rule`, `message`, `component` (file), and `line`.
-- Fix the underlying code — don't just silence it. Only suppress (e.g. `# NOSONAR`) when the rule is a genuine false positive, and say so.
-- Re-run the checks locally (ruff, mypy, `uv run pytest`) before pushing the fix.
-
-Commit and push the fixes, then loop back through steps 4–5 (wait for CI again, wait for Sonar to analyze the new `HEAD` again, re-check issues) until CI is green and the analysis of the final `HEAD` has no new/open Sonar issues on the changed code.
-
-If the SonarCloud API returns nothing usable (auth required and no token available), tell the user and point them to the dashboard: https://sonarcloud.io/project/issues?id=Aleks-Ya_anki-addons-mcp&resolved=false
+- uncommitted changes that predate the run, or a branch other than `main` (`start.py`): the user's work in
+  progress, with unknown intent;
+- a possible secret (`ci.py` on TruffleHog, or one seen anywhere else): it may already be public and need rotating;
+- a rebase conflict outside `uv.lock` (`push.py`), a push error other than a rejection, or a fix that needs a
+  force-push or history rewrite. Force-push only on the user's explicit request, with `git push --force-with-lease
+  origin main`;
+- a fix that would change the server's behaviour for its users (tool output, defaults, verdicts) rather than restore
+  what the tests expect, or that needs a design decision.
 
 ## Done
 
-Report the final state: pushed commit SHA, CI result, the SHA SonarCloud analyzed, and Sonar status (clean, or what was fixed).
+Report the pushed SHA, the CI result, the SHA SonarCloud analyzed and its status (or the timeout, with the dashboard
+link https://sonarcloud.io/project/issues?id=Aleks-Ya_anki-addons-mcp&resolved=false), every commit the skill made
+(SHA and subject), and every package it held back.
