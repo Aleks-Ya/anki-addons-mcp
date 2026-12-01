@@ -26,7 +26,9 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
 
 ## Availability by snapshot
 
-Snapshots are monthly, and older ones lack data that was added to the dataset later:
+Snapshots are monthly (`history/`). On a branch revision (`v2`, `main`) the latest snapshot is the daily `latest/`
+instead: its date changes every day and is not kept in history. Older snapshots lack data that was added to the
+dataset later:
 
 | Data | Missing in | Affects |
 |---|---|---|

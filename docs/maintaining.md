@@ -37,12 +37,13 @@ The server reads the dataset at a frozen revision: the default of `hf_revision` 
 
 | Revision | Gets |
 |---|---|
-| `vMAJOR.MINOR-<date>` tag, e.g. `v1.0-2026-11-01` | never changes |
-| `v1` branch | every new snapshot, never a breaking change |
-| `main` branch | every new snapshot and every change, including breaking |
+| `vMAJOR.MINOR-<date>` tag, e.g. `v2.0-2026-12-01` | never changes; one per monthly snapshot |
+| `vMAJOR` branch, e.g. `v2` | every daily update of `latest/`, never a breaking change |
+| `main` branch | every daily update of `latest/` and every change, including breaking |
 
 The default is a tag, so the data is reproducible and no schema change reaches the server untested. The cost is
-that the hourly refresh finds nothing new: a new snapshot reaches users only with a new release of the server.
+that the hourly refresh finds nothing new: a new monthly snapshot reaches users only with a new release of the
+server.
 
 1. List the version tags (ignore the `backup-*` tags):
    ```bash
