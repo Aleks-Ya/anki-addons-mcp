@@ -14,12 +14,15 @@ RUN uv sync --frozen --no-dev && chown -R user /app
 USER user
 ENV HOME=/home/user \
     PATH=/app/.venv/bin:$PATH \
-    HF_HOME=/home/user/.cache/huggingface \
     ANKI_MCP_TRANSPORT=http \
     ANKI_MCP_HOST=0.0.0.0 \
     ANKI_MCP_PORT=7860
 
 RUN python -c "import duckdb; duckdb.connect().execute('INSTALL fts')"
+
+# The commit, for /healthz; /deploy passes it (fly deploy --build-arg GIT_SHA=<sha>)
+ARG GIT_SHA=""
+ENV ANKI_MCP_COMMIT=$GIT_SHA
 
 EXPOSE 7860
 CMD ["anki-addons-mcp"]

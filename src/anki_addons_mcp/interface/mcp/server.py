@@ -41,12 +41,12 @@ Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a
 """
 
 
-# MCPServer.custom_route requires an async handler, so the async without await is intended
-async def _healthz(request: Request) -> JSONResponse:  # NOSONAR
-    return JSONResponse({"status": "ok", "version": __version__})
+def _health(commit: str | None) -> dict[str, str]:
+    """The /healthz body: the version, and the commit the image was built from when the build passed it."""
+    return {"status": "ok", "version": __version__} | ({"commit": commit} if commit else {})
 
 
-def build_server(services: Services, log_level: str = "INFO") -> MCPServer:
+def build_server(services: Services, log_level: str = "INFO", commit: str | None = None) -> MCPServer:
     mcp = MCPServer(
         name="anki-addons",
         title="Anki Addons Dataset",
@@ -59,5 +59,9 @@ def build_server(services: Services, log_level: str = "INFO") -> MCPServer:
     register_resources(mcp, services)
     register_prompts(mcp)
 
-    mcp.custom_route("/healthz", methods=["GET"])(_healthz)
+    # MCPServer.custom_route requires an async handler, so the async without await is intended
+    async def healthz(request: Request) -> JSONResponse:  # NOSONAR
+        return JSONResponse(_health(commit))
+
+    mcp.custom_route("/healthz", methods=["GET"])(healthz)
     return mcp

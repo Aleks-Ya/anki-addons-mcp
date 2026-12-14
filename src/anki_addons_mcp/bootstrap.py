@@ -66,4 +66,4 @@ def start_background_tasks(repository: AddonRepository, settings: Settings) -> N
 def create_app(settings: Settings) -> tuple[MCPServer, Services]:
     services = create_services(settings)
     start_background_tasks(services.repository, settings)
-    return build_server(services, settings.log_level), services
+    return build_server(services, settings.log_level, settings.commit), services

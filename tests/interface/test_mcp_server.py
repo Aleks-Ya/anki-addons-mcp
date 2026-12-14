@@ -4,7 +4,9 @@ from typing import Any
 
 import pytest
 from mcp import Client
+from starlette.testclient import TestClient
 
+from anki_addons_mcp import __version__
 from anki_addons_mcp.application.services import build_services
 from anki_addons_mcp.domain.models import AiDevelopment
 from anki_addons_mcp.domain.ports import AddonRepository
@@ -432,3 +434,16 @@ async def test_prompt(client: Client) -> None:
     guide = (await client.read_resource("anki-addons://dataset/anki-versions")).contents[0].text  # type: ignore[union-attr]
     assert "231000" in guide
     assert "hard" in guide
+
+
+@pytest.mark.parametrize("commit, expected", [
+    (None, {"status": "ok", "version": __version__}),
+    ("0123abc", {"status": "ok", "version": __version__, "commit": "0123abc"}),
+])
+def test_healthz_reports_version_and_commit(repository: AddonRepository, commit: str | None,
+                                            expected: dict[str, str]) -> None:
+    app = build_server(build_services(repository), commit=commit).streamable_http_app()
+    with TestClient(app) as http:
+        response = http.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == expected

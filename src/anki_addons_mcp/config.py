@@ -30,3 +30,4 @@ class Settings(BaseSettings):
     maintenance_stale_days: int = 730
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    commit: str | None = None  # the commit the image was built from (the Docker build arg GIT_SHA), for /healthz

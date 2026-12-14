@@ -1,175 +1,96 @@
 ---
 name: deploy
-description: Deploy a chosen version (the latest release or main) to the HuggingFace Space and see it running — suggest the versions that are ahead of the Space with their GitHub and CI status, ask which one to deploy, push it to the `space` remote, wait for the Space to rebuild on that commit, and smoke-test the live MCP endpoint. Use when the user says "deploy", "/deploy", or asks to update/redeploy the HuggingFace Space.
-allowed-tools: Bash(git *) Bash(gh *) Bash(curl *) Bash(python3 *) Bash(npx *) Bash(uv *)
+description: Deploy a chosen commit (the latest release, main, or any commit) to the Fly.io app that hosts the public MCP server, and see it running — suggest the candidates with their GitHub state, ask which one to deploy, build and deploy exactly that commit with `fly deploy`, wait until the app runs it, and smoke-test the live endpoint on the fly.dev address and on mcp.anki-addons-catalog.com. Use when the user says "deploy", "/deploy", or asks to update/redeploy the hosted server.
+allowed-tools: Bash(git *) Bash(uv *) Bash(fly *)
 disable-model-invocation: true
 ---
 
 # deploy
 
-Deploy a version to the HuggingFace Space (docs/maintaining.md → "Deploy to a HuggingFace Space") and verify that
-the Space runs it. The skill suggests two candidates, the latest release and the local `main`, shows whether each
-is on GitHub and passed CI, and asks which one to deploy. It only moves the Space forward (never a rollback, never
-a force-push), and does not commit or fix code itself. Work through the steps in order; stop and report if a step
-can't be completed.
+Deploy a commit to the Fly.io app `anki-addons-mcp` (docs/maintaining.md → "Deploy to Fly.io") and prove that the app
+runs that commit. The user picks the commit: usually the latest release or the head of `main`, but any commit works,
+pushed to GitHub or not. Only commits are deployed, never the working tree. The skill runs no CI or local checks and
+does not fix code; `/push` does that. Work through the steps in order; stop and report if a step can't be completed.
 
-- Space: https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp (git remote `space`)
-- Endpoint: `https://ya-alex-anki-addons-mcp.hf.space/mcp`, health check `/healthz`
-- Runtime API (public, no token): `https://huggingface.co/api/spaces/Ya-Alex/anki-addons-mcp/runtime`
+- Endpoint: `https://mcp.anki-addons-catalog.com/mcp`, also `https://anki-addons-mcp.fly.dev/mcp`; health `/healthz`
+- Config: `fly/production.toml`
+
+Scripts are in `.claude/skills/deploy/scripts/`; run them from the repository root with `uv run python <script>`.
 
 ## 1. Preconditions
 
-Fetch GitHub's `main` and the release tags:
-
 ```bash
-git fetch -q --tags origin
+uv run python .claude/skills/deploy/scripts/preconditions.py
 ```
 
-Confirm the remote `space` exists (`git remote get-url space`). If it is missing, stop and point the user to
-the setup in docs/maintaining.md (`git remote add space https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp`).
+One `PASS`/`FAIL` line per check: `fly`, `login`, `config`, `app`, `committed`.
 
-Only committed code is deployed, so uncommitted changes (`git status --porcelain`) don't block the deploy;
-mention them in the report.
+- Exit 0: continue.
+- Exit 1: a Fly check failed. Stop and point the user to what it prints: install the CLI, `! fly auth login`, or
+  create the app (docs/maintaining.md → "Deploy to Fly.io").
+- Exit 2: uncommitted changes, which would not be deployed. Ask with AskUserQuestion, naming the files, e.g. "These
+  changes are not committed and would not be deployed: M src/x.py. Commit them first?". Options, with no default:
+  - `Commit and deploy`: `git add -u` (untracked files only if the user names them) and commit on the current
+    branch with a message written from the diff in the style of the repository's commits. Run the script again; it
+    must exit 0. Don't push.
+  - `Deploy without them`: continue; say in the report that they are not deployed.
+  - `Stop`.
 
-## 2. Choose the version to deploy
-
-### 2a. Check what the Space runs now
-
-```bash
-git fetch -q space
-git rev-parse space/main
-curl -s https://huggingface.co/api/spaces/Ya-Alex/anki-addons-mcp/runtime \
-  | python3 -c 'import sys,json; r=json.load(sys.stdin); print(r["stage"], r.get("sha"))'
-```
-
-If `space/main` is **not** an ancestor of the local `main` (`git merge-base --is-ancestor space/main main`
-fails), the Space has commits that are not on `main` (e.g. edits made on huggingface.co). Stop and report;
-never force-push to the Space.
-
-### 2b. Build the candidates
-
-- **Release**: the newest published GitHub release and its commit; the version is the tag without the `v`:
-
-  ```bash
-  gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName'
-  git rev-parse '<tag>^{commit}'
-  ```
-
-- **Main**: the local `main` (`git rev-parse main`); the version is `__version__` in
-  `git show main:src/anki_addons_mcp/__init__.py`.
-
-Keep a candidate only if it is **ahead** of the Space: `<sha>` differs from `space/main` and
-`git merge-base --is-ancestor space/main <sha>` succeeds. An older or equal commit would need a rollback, which
-this skill never does. Remember the reason for each candidate you drop. If the two candidates are the same commit,
-keep one (the release).
-
-For each kept candidate, collect its status (information for the user, not a filter):
-
-1. **On GitHub**: `git merge-base --is-ancestor <sha> origin/main` succeeds; otherwise "not on GitHub".
-2. **CI**: green, failed, in progress or no run. Don't wait for a run in progress.
-   - Main: the Unit-tests run for `<sha>`
-     (`gh run list --branch main --commit <sha> --workflow unit-tests.yml --limit 1`).
-   - Release: the tag commit has no Unit-tests run of its own when it only bumps the version, so count a green
-     Unit-tests run on the tag commit, **or** on its parent (`<sha>^`) when
-     `git diff --name-only '<sha>^' <sha>` lists only `.bumpversion.toml` and `src/anki_addons_mcp/__init__.py`.
-     The tag's "Publish to PyPI" run must also be green
-     (`gh run list --workflow publish.yml --branch <tag> --limit 1`).
-
-### 2c. Ask
-
-If no candidate is left, nothing needs deploying: report each candidate's reason and skip to step 6 to
-smoke-test what runs now.
-
-Otherwise ask with `AskUserQuestion` (single-select), even when only one candidate is left — never deploy
-without the user's choice. Put the release first. Mark "(Recommended)" the release when its CI is green,
-otherwise a candidate with green CI; with no green candidate, recommend none. Each option's description shows
-the commit, the version change of the Space, how many commits it moves the Space forward
-(`git rev-list --count space/main..<sha>`) and its status, e.g.:
-
-- `v0.5.0 (Recommended)`: release, commit `0b11baa`, `0.5.0.dev0` → `0.5.0`, 1 commit ahead, CI green
-- `main`: commit `67d4e14`, `0.5.0.dev0` → `0.6.0.dev0`, 4 commits ahead, not on GitHub, no CI run
-
-The chosen commit is `<sha>` and its version `<version>` for the remaining steps.
-
-## 3. Test a candidate without green CI
-
-Skip this step when the chosen candidate's CI is green. Otherwise run the tests and lint on `<sha>`. If the
-working tree is clean and `HEAD` is `<sha>`, run them in place; otherwise in a worktree in the scratchpad:
+## 2. Pick the commit
 
 ```bash
-git worktree add --detach <scratchpad>/deploy-check <sha>
-uv run --directory <scratchpad>/deploy-check pytest -q
-uv run --directory <scratchpad>/deploy-check ruff check src tests
-git worktree remove --force <scratchpad>/deploy-check
+uv run python .claude/skills/deploy/scripts/candidates.py
 ```
 
-If a check fails, report the output and ask with `AskUserQuestion` whether to deploy anyway or stop.
+It prints `local`, `dev` (origin/main), `release` and `deployed` as `<name>: <sha> <version> <pushed|tagged|unpushed>`
+(or `none`), then `running: <stage> <sha>`. Ask with AskUserQuestion, with what the app runs in the question, e.g.
+"The app runs 0.15.0 (8861878, stopped). Which commit to deploy?", one option per distinct candidate with the version
+and short sha as the label and its state in the description:
 
-## 4. Push to the Space
+- `0.16.0 (abc1234)`: the latest release
+- `0.17.0.dev0 (e5a1cbb)`: the head of main, not pushed to GitHub
+
+Don't mark a default. Drop `none` candidates and offer a commit once when several names share it. With "Other",
+accept any commit.
+
+## 3. Deploy and wait
 
 ```bash
-git push space <sha>:main
+uv run python .claude/skills/deploy/scripts/deploy.py <rev>
 ```
 
-It is a fast-forward: step 2b only keeps commits ahead of `space/main`.
+Use a Bash timeout of 600000 ms; if it times out, run it again (it doesn't redeploy a commit the app already got).
+It prints `target`, `deployed`, `running` and `plan`. On `push` it builds the commit on Fly's remote builder, then
+polls until the app's machine runs it.
 
-Git authenticates to huggingface.co with the HF token stored in its credential helper. If the push fails with
-an authentication error (e.g. `could not read Username for 'https://huggingface.co'`), stop and point the user
-to the one-time setup in docs/maintaining.md → "Deploy to a HuggingFace Space". If the push is rejected for any other
-reason, stop and report.
+- Exit 0: the app runs the commit (`plan: none` means it already did). Continue.
+- Exit 3 (`rollback`): the commit would replace newer commits of `main`, which the script lists. Show them and ask
+  with AskUserQuestion whether to roll back. Only after a yes, run the same command with `--rollback-ok`.
+- Exit 1: `foreign` (the app runs a commit that is on no branch here; never overwrite it), a failed `fly deploy`
+  (an authentication error: tell the user to run `! fly auth login`) or an error stage. Stop and report, with the
+  logs (below).
+- Exit 2: still not running the commit after 15 min. Report the last stage.
 
-## 5. Wait for the Space to build and start
-
-Pushing triggers a Docker rebuild. Poll the runtime API every 20 s, for up to 15 min, until the Space runs the
-pushed commit. Run the poll as a single `python3` command (no shell `for`/`sleep` loop, which needs extra
-permission), with a Bash timeout of at least 960000 ms:
+## 4. Smoke-test the live endpoint
 
 ```bash
-python3 -c '
-import json, sys, time, urllib.request
-url = "https://huggingface.co/api/spaces/Ya-Alex/anki-addons-mcp/runtime"
-for _ in range(45):
-    runtime = json.load(urllib.request.urlopen(url))
-    stage, sha = runtime["stage"], runtime.get("sha")
-    print(time.strftime("%H:%M:%S"), stage, sha, flush=True)
-    if (stage == "RUNNING" and sha == sys.argv[1]) or stage.endswith("ERROR"):
-        break
-    time.sleep(20)
-' <sha>
+uv run python .claude/skills/deploy/scripts/smoke.py <sha>
 ```
 
-- `BUILDING`, `RUNNING_BUILDING`, `APP_STARTING` (or the old sha still `RUNNING`): keep waiting.
-- `RUNNING` with `sha` equal to `<sha>`: continue to step 6.
-- `BUILD_ERROR`, `RUNTIME_ERROR` or `CONFIG_ERROR`: stop. Report the stage and point the user to the
-  **Logs** tab of the Space page (build and container logs need a token to read through the API). Reproduce
-  a build failure locally with `docker build .` if useful.
-- Still not running the new sha after ~15 min: stop and report the last stage seen.
+It checks the fly.dev address and the custom domain: `/healthz` must report the version **and the commit** of
+`<sha>`, which proves the app runs exactly that commit. MCP `initialize` must report the version, `tools/list` must
+list read-only tools, and `search_addons` must return cards. Exit 0 means every check passed. If the deployed commit
+added, removed or renamed tools, check that the printed list shows it. A `WARN` for the domain means it has no DNS
+record (docs/maintaining.md → "Custom domain"). On a `FAIL`, report it with the logs.
 
-## 6. Smoke-test the live endpoint
+## On Fly.io
 
-The Space loads the latest dataset snapshot at startup, so the first requests can be slow.
-
-```bash
-curl -s -m 120 https://ya-alex-anki-addons-mcp.hf.space/healthz
-npx @modelcontextprotocol/inspector --cli https://ya-alex-anki-addons-mcp.hf.space/mcp --transport http \
-  --method tools/list
-npx @modelcontextprotocol/inspector --cli https://ya-alex-anki-addons-mcp.hf.space/mcp --transport http \
-  --method tools/call --tool-name search_addons --tool-arg query="image occlusion" --tool-arg limit=3
-```
-
-- `/healthz` must return `{"status": "ok", "version": "<version>"}`. For a release that proves the release is
-  live. A development version doesn't change on every commit, so for `main` the runtime sha (step 5) is what
-  proves the new commit is live, not the version. If nothing was deployed (step 2c), compare with the version of
-  `space/main` instead.
-- `tools/list` must succeed. If the deployed commit added or changed tools, check they appear as expected.
-- The `search_addons` call must return addon cards without `isError`.
-
-If a check fails, report the output and point the user to the **Logs** tab of the Space page.
+- **Sleep:** the app stops when nobody uses it and the next request starts it. Every start loads the latest dataset,
+  so the first request takes several seconds. A stopped machine counts as running in the scripts.
+- **Downtime:** one machine, so a deploy replaces it; the server is down for a few seconds plus the dataset load.
+- **Logs:** `fly logs --app anki-addons-mcp --no-tail`, or the app's **Monitoring** page on fly.io (memory, CPU).
 
 ## Done
 
-Report the final state: the chosen candidate (release tag or `main`), the deployed commit SHA and version (and
-the previous SHA and version the Space ran), the runtime stage, the `/healthz` version, and the smoke-test
-results — or the first step that failed and why. When a candidate was dropped in step 2b, say which and why.
-When the deployed commit is not on GitHub, say so and suggest `/push`; when it had no green CI, give the local
-test results from step 3.
+Report the deployed commit and version (and what the app ran before), the plan, and the smoke-test lines, or the
+first step that failed and why. Mention a commit made in step 1. When the commit is not on GitHub, suggest `/push`.
