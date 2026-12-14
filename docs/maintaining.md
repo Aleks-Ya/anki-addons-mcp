@@ -30,6 +30,12 @@ How the app behaves:
 - **Scanners:** bots probe every public hostname (e.g. `/v1/mcp`, `/.env`) and wake the machine now and then. They
   get 404s; the cost is the few minutes the machine runs afterwards.
 - **Logs:** `fly logs --app anki-addons-mcp --no-tail`, or the **Monitoring** page.
+- **Usage:** every initialize, tool call, resource read and prompt get logs one `anki_addons_mcp.usage` line, e.g.
+  `usage method=tools/call name=search_addons client=claude-ai/1.0 ua="…" status=ok ms=84`. `client` is the
+  client's name and version, or `unknown` when an older-protocol request doesn't carry it (the `initialize` line
+  before it does); `status` is `ok`, `tool_error` or `error`. Arguments are never logged. Search for
+  `anki_addons_mcp.usage` in the app's log search (Grafana, from the **Monitoring** page), which keeps 7 days, so
+  look at it weekly; `fly logs` shows only the latest lines.
 - **Cost:** per second while running (1 GB: $6.70 a month if it never slept), $0.15/GB-month of rootfs while
   stopped, and $0.02/GB of outbound traffic. The certificate (one of the org's first 10) and the shared IPv4 and
   IPv6 addresses are free. The machine runs for at least a few minutes after each request before it stops, and the

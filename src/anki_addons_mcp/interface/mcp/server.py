@@ -7,6 +7,7 @@ from anki_addons_mcp.application.services import Services
 from anki_addons_mcp.interface.mcp.prompts import register_prompts
 from anki_addons_mcp.interface.mcp.resources import register_resources
 from anki_addons_mcp.interface.mcp.tools import register_tools
+from anki_addons_mcp.interface.mcp.usage import UsageLogger
 
 INSTRUCTIONS = """\
 Read-only access to the Anki Addons dataset: every addon in the AnkiWeb catalog, enriched with GitHub,
@@ -54,6 +55,7 @@ def build_server(services: Services, log_level: str = "INFO", commit: str | None
         website_url="https://huggingface.co/datasets/Ya-Alex/anki-addons",
         version=__version__,
         log_level=log_level.upper(),  # type: ignore[arg-type]
+        middleware=[UsageLogger()],
     )
     register_tools(mcp, services)
     register_resources(mcp, services)

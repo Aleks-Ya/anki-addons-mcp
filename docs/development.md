@@ -124,7 +124,7 @@ older snapshots) and need no network access.
 Ports and adapters, so the storage can be replaced without touching the MCP layer:
 
 ```
-interface/mcp   MCPServer tools, resources, prompts   (knows MCP, not storage)
+interface/mcp   MCPServer tools, resources, prompts, usage logging middleware   (knows MCP, not storage)
 application     catalog, compatibility, maintenance, history, similarity, stats services
 domain          pydantic models, AddonQuery, AddonRepository port, optional SqlQueryable/Refreshable
 adapters        hf_parquet (DuckDB over the published Parquet files), memory (tests)
