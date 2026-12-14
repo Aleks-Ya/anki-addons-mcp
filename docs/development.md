@@ -49,11 +49,11 @@ affinity. Binding to `127.0.0.1` enables DNS-rebinding protection for localhost;
 
 ```bash
 docker build -t anki-addons-mcp .
-docker run -p 7860:7860 anki-addons-mcp
-curl http://localhost:7860/healthz
+docker run -p 8080:8080 anki-addons-mcp
+curl http://localhost:8080/healthz
 ```
 
-The image serves HTTP on port 7860 at `/mcp` and has the DuckDB `fts` extension preinstalled.
+The image serves HTTP on port 8080 at `/mcp` and has the DuckDB `fts` extension preinstalled.
 
 ## Debug with the MCP Inspector
 
@@ -78,7 +78,7 @@ npx @modelcontextprotocol/inspector
 ```
 
 In the UI, set **Transport Type** to *Streamable HTTP* and **URL** to `http://localhost:8000/mcp`, then
-click **Connect**. For the Docker image, use `http://localhost:7860/mcp`.
+click **Connect**. For the Docker image, use `http://localhost:8080/mcp`.
 
 **Deployed server.** Open the Inspector UI already connected to the [hosted server](maintaining.md#deploy-to-flyio):
 

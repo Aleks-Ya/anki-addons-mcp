@@ -14,7 +14,7 @@ swap_size_mb = 512
   dockerfile = "Dockerfile"
 
 [http_service]
-  internal_port = 7860
+  internal_port = 8080
   force_https = true
   auto_stop_machines = "stop"  # sleeps when idle and costs only its rootfs; every wake loads the latest dataset
   auto_start_machines = true

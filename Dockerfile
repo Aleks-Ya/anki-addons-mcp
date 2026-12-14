@@ -16,7 +16,7 @@ ENV HOME=/home/user \
     PATH=/app/.venv/bin:$PATH \
     ANKI_MCP_TRANSPORT=http \
     ANKI_MCP_HOST=0.0.0.0 \
-    ANKI_MCP_PORT=7860
+    ANKI_MCP_PORT=8080
 
 RUN python -c "import duckdb; duckdb.connect().execute('INSTALL fts')"
 
@@ -24,5 +24,5 @@ RUN python -c "import duckdb; duckdb.connect().execute('INSTALL fts')"
 ARG GIT_SHA=""
 ENV ANKI_MCP_COMMIT=$GIT_SHA
 
-EXPOSE 7860
+EXPOSE 8080
 CMD ["anki-addons-mcp"]
