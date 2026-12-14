@@ -44,15 +44,6 @@ The server sleeps when nobody uses it and wakes on the next request, so the firs
 about 10 seconds longer. To host your own instance, see [Configuration](docs/configuration.md#serve-over-http) and
 [Deploy to Fly.io](docs/maintaining.md#deploy-to-flyio).
 
-> **Moved from HuggingFace.** Until December 2026 the hosted server ran on a HuggingFace Space at
-> `https://ya-alex-anki-addons-mcp.hf.space/mcp`. That address no longer works. If you registered it, register
-> the new one:
->
-> ```bash
-> claude mcp remove anki-addons
-> claude mcp add --transport http anki-addons https://mcp.anki-addons-catalog.com/mcp
-> ```
-
 ## What it can do
 
 - **Find addons**: full-text search and structured filters (rating, GitHub, language, Anki version, AI tags,
