@@ -2,31 +2,75 @@
 
 Deploying, releasing, updating the dataset version and CI. For running and testing the code, see the [Developer guide](development.md).
 
-## Deploy to a HuggingFace Space
+## Deploy to Fly.io
 
-Space: https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp
+The public server runs on the Fly.io app `anki-addons-mcp`, configured by `fly/production.toml`: one
+`shared-cpu-1x` machine with 1 GB in `iad` (Ashburn), 512 MB of swap and no volume. It reads the dataset from the HF
+Hub like any other instance. The endpoint is `https://mcp.anki-addons-catalog.com/mcp`, also reachable at
+`https://anki-addons-mcp.fly.dev/mcp`. `/healthz` reports the version and the commit the image was built from.
 
-1. Create a Space with the **Docker** SDK.
-2. Let git use your HuggingFace login (once per machine; requires `hf auth login`):
-   ```bash
-   git config --global credential.helper store
-   hf auth login --token "$(hf auth token)" --add-to-git-credential
-   ```
-3. Push this repository to it. The YAML header of `README.md` configures the Space (`sdk: docker`,
-   `app_port: 7860`):
-   ```bash
-   git remote add space https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp
-   git push space main
-   ```
-4. Optionally add an `HF_TOKEN` secret for higher download rate limits.
+Deploy with the skill `/deploy`. It suggests the latest release and the head of `main` (any commit can be chosen),
+exports the commit with `git archive`, and runs `fly deploy` there on Fly's remote builder with the build arg
+`GIT_SHA` and the commit as the image label. Then it waits until the machine runs that commit and smoke-tests both
+addresses. A rollback to an older commit needs a confirmation. There is no `fly.toml` in the repository root, so a
+plain `fly deploy` stops.
 
-The endpoint is `https://ya-alex-anki-addons-mcp.hf.space/mcp`. The Space loads the latest snapshot at
-startup; its disk is ephemeral, so snapshots are downloaded again after a restart.
+How the app behaves:
+- **Sleep:** `auto_stop_machines = "stop"`. Fly's proxy stops the machine a few minutes after the last request,
+  and the next request starts it. Every start downloads the latest snapshot into the HF cache on the ephemeral
+  rootfs and loads it: the first request takes about 10 seconds longer (measured: the machine starts in 1 s, the
+  server in 3 s, and the dataset loads in 6 s). A stopped machine costs only its rootfs. While it runs, the server
+  checks for a new dataset revision hourly, as everywhere ("suspend" is not used: a resumed machine would serve its
+  old dataset until that check).
+- **Memory** (RSS measured in the image on 1 CPU, 2026-12-14): 280 MB after start, about 440 MB under a heavy
+  workload, about 600 MB with the tables of all 20 snapshots loaded. The peak is a refresh, which loads the new
+  daily dataset while the old one is still in memory: about 625 MB after a normal workload, 790 MB at worst. Hence
+  1 GB, with swap as a safety net. Each monthly snapshot adds about 17 MB to the worst case. Check the app's
+  **Monitoring** page on fly.io when it grows.
+- **Scanners:** bots probe every public hostname (e.g. `/v1/mcp`, `/.env`) and wake the machine now and then. They
+  get 404s; the cost is the few minutes the machine runs afterwards.
+- **Logs:** `fly logs --app anki-addons-mcp --no-tail`, or the **Monitoring** page.
+- **Cost:** per second while running (1 GB: $6.70 a month if it never slept), $0.15/GB-month of rootfs while
+  stopped, and $0.02/GB of outbound traffic. The certificate (one of the org's first 10) and the shared IPv4 and
+  IPv6 addresses are free. The machine runs for at least a few minutes after each request before it stops, and the
+  image is 181 MB, so:
 
-Step 3 for an existing Space is automated by the skill `/deploy`: it suggests the latest release and `main`
-(those ahead of the Space, with whether they are on GitHub and passed CI), deploys the chosen one (running the
-tests locally first when it has no green CI), waits for the rebuild and smoke-tests the endpoint. It only moves
-the Space forward and never force-pushes.
+  | Usage | Cost a month |
+  |---|---|
+  | Nobody uses it | about $0.10 (rootfs) |
+  | About 2 hours a day | about $0.65 |
+  | About 8 hours a day | about $2.35 |
+  | Always running | $6.70 |
+
+To create the app again:
+
+1. Install the [`fly` CLI](https://fly.io/docs/flyctl/install/) and log in with `fly auth login`.
+2. Create the app: `fly apps create anki-addons-mcp`.
+3. Optionally set a read-only HF token for higher download rate limits (Fly's outbound IPs are shared). `--stage`
+   applies it with the next deploy: `fly secrets set --stage --app anki-addons-mcp HF_TOKEN=…`
+4. Deploy with `/deploy`.
+5. Set up the custom domain (below).
+
+### Custom domain (mcp.anki-addons-catalog.com)
+
+The DNS of `anki-addons-catalog.com` is in Cloudflare. Fly's certificate is validated by a DNS challenge, so it is
+issued before any traffic goes to the app.
+
+1. Add the certificate: `fly certs add mcp.anki-addons-catalog.com --app anki-addons-mcp`. Then get the records
+   with `fly certs setup mcp.anki-addons-catalog.com --app anki-addons-mcp`.
+2. In the Cloudflare dashboard → **DNS**, add each record as a **new** record (**Add record**, never by editing an
+   existing row), with the proxy status **DNS only** (grey cloud) so that Fly terminates TLS:
+   - `CNAME _acme-challenge.mcp` → `mcp.anki-addons-catalog.com.x218l0k.flydns.net` (the certificate's DNS
+     challenge; keep it, Fly renews through it)
+   - `CNAME mcp` → `x218l0k.anki-addons-mcp.fly.dev` (the app)
+
+   The `_fly-ownership` TXT record that `fly certs setup` also lists is not needed: the app has an IPv6 address and
+   the records are not proxied. A CNAME instead of the A/AAAA records keeps the record valid if Fly changes the app's
+   addresses.
+3. Wait until `fly certs check mcp.anki-addons-catalog.com --app anki-addons-mcp` says "Issued", then check
+   `https://mcp.anki-addons-catalog.com/healthz`. `/deploy` smoke-tests the domain too.
+
+A future move to another host only changes the `CNAME mcp` record, not the address users registered.
 
 ## Follow dataset updates
 
@@ -63,7 +107,7 @@ The dataset version the code is adapted to, and the HuggingFace commit it was ve
    ```bash
    uv run anki-addons-mcp --transport http --port 8000
    ```
-5. [Release a new version](#release-a-new-version) and [deploy](#deploy-to-a-huggingface-space) it. A MINOR
+5. [Release a new version](#release-a-new-version) and [deploy](#deploy-to-flyio) it. A MINOR
    adaptation only improves descriptions, so it can wait for the next release.
 
 Steps 1–4 are automated by the skill `/update-dataset`. Its scripts compare the adopted commit with the branch head
@@ -94,8 +138,8 @@ PyPI package: https://pypi.org/project/anki-addons-mcp
 
 Publishing is automated: creating a GitHub release runs `.github/workflows/publish.yml`
 (PyPI Trusted Publishing, no API tokens). The PyPI description is generated from `README.md` by
-[hatch-fancy-pypi-readme](https://github.com/hynek/hatch-fancy-pypi-readme): it skips the HuggingFace
-Space header and turns relative links into GitHub links.
+[hatch-fancy-pypi-readme](https://github.com/hynek/hatch-fancy-pypi-readme), which turns relative links into
+GitHub links.
 
 One-time setup on [pypi.org](https://pypi.org/manage/project/anki-addons-mcp/settings/publishing/): add a
 Trusted Publisher pointing at repo `Aleks-Ya/anki-addons-mcp`, workflow `publish.yml`, environment `pypi`.

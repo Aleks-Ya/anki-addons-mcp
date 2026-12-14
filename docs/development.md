@@ -80,24 +80,24 @@ npx @modelcontextprotocol/inspector
 In the UI, set **Transport Type** to *Streamable HTTP* and **URL** to `http://localhost:8000/mcp`, then
 click **Connect**. For the Docker image, use `http://localhost:7860/mcp`.
 
-**Deployed Space.** Open the Inspector UI already connected to the Space:
+**Deployed server.** Open the Inspector UI already connected to the [hosted server](maintaining.md#deploy-to-flyio):
 
 ```bash
-npx @modelcontextprotocol/inspector --transport http --server-url https://ya-alex-anki-addons-mcp.hf.space/mcp
+npx @modelcontextprotocol/inspector --transport http --server-url https://mcp.anki-addons-catalog.com/mcp
 ```
 
 The UI opens at `http://localhost:6274` with **Transport Type** set to *Streamable HTTP* and **URL** set to
-`https://ya-alex-anki-addons-mcp.hf.space/mcp`; click **Connect**. The CLI mode runs a single request and
+`https://mcp.anki-addons-catalog.com/mcp`; click **Connect**. The CLI mode runs a single request and
 prints the JSON:
 
 ```bash
-npx @modelcontextprotocol/inspector --cli https://ya-alex-anki-addons-mcp.hf.space/mcp --transport http --method tools/list
-npx @modelcontextprotocol/inspector --cli https://ya-alex-anki-addons-mcp.hf.space/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://mcp.anki-addons-catalog.com/mcp --transport http --method tools/list
+npx @modelcontextprotocol/inspector --cli https://mcp.anki-addons-catalog.com/mcp --transport http \
   --method tools/call --tool-name search_addons --tool-arg query="image occlusion" --tool-arg limit=3
 ```
 
-The Space sleeps after inactivity, so the first request can be slow while it wakes up. Server logs are in the
-**Logs** tab of the [Space page](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp), not in the Inspector.
+The server sleeps when nobody uses it, so the first request can be slow while it wakes up. Server logs are in
+`fly logs --app anki-addons-mcp` (or the app's **Monitoring** page on fly.io), not in the Inspector.
 
 **Tips**
 - **Timeouts:** the first start downloads the latest snapshot (~20 MB). The first `get_addon_history` or

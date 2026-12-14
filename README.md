@@ -1,15 +1,3 @@
----
-title: Anki Addons MCP
-emoji: 🗂️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
-license: mit
-short_description: MCP server for the Anki Addons dataset
----
-
 # Anki Addons MCP
 
 An [MCP](https://modelcontextprotocol.io) server that gives LLM clients read-only access to the
@@ -46,16 +34,24 @@ cache. Older snapshots are downloaded on demand by history tools, so the first h
 
 ## Use it remotely (Streamable HTTP)
 
-Connect to the hosted instance on the [HuggingFace Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp)
-by URL:
+Connect to the hosted instance by URL:
 
 ```bash
-claude mcp add --transport http anki-addons https://ya-alex-anki-addons-mcp.hf.space/mcp
+claude mcp add --transport http anki-addons https://mcp.anki-addons-catalog.com/mcp
 ```
 
-The Space sleeps after inactivity, so the first request can take a while. To host your own instance, see
-[Configuration](docs/configuration.md#serve-over-http) and
-[Deploy to a HuggingFace Space](docs/maintaining.md#deploy-to-a-huggingface-space).
+The server sleeps when nobody uses it and wakes on the next request, so the first request after a pause takes
+about 10 seconds longer. To host your own instance, see [Configuration](docs/configuration.md#serve-over-http) and
+[Deploy to Fly.io](docs/maintaining.md#deploy-to-flyio).
+
+> **Moved from HuggingFace.** Until December 2026 the hosted server ran on a HuggingFace Space at
+> `https://ya-alex-anki-addons-mcp.hf.space/mcp`. That address no longer works. If you registered it, register
+> the new one:
+>
+> ```bash
+> claude mcp remove anki-addons
+> claude mcp add --transport http anki-addons https://mcp.anki-addons-catalog.com/mcp
+> ```
 
 ## What it can do
 
@@ -79,11 +75,11 @@ AI summaries and tags in the dataset are LLM-generated; the server labels them a
 - [Dataset notes](docs/dataset-notes.md): AI-generated fields, gaps, data missing in older snapshots
 - [Configuration](docs/configuration.md): environment variables, CLI flags, serving a local dataset copy
 - [Developer guide](docs/development.md): running from sources, debugging, tests, architecture
-- [Maintainer guide](docs/maintaining.md): deploying the Space, releasing, PyPI, CI
+- [Maintainer guide](docs/maintaining.md): deploying to Fly.io, releasing, PyPI, CI
 
 ## Links
 
 - [Anki Addons dataset](https://huggingface.co/datasets/Ya-Alex/anki-addons) on HuggingFace
 - [anki-addons-dataset](https://github.com/Aleks-Ya/anki-addons-dataset), the pipeline that builds the dataset
 - [PyPI package](https://pypi.org/project/anki-addons-mcp/)
-- [HuggingFace Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp)
+- [Hosted server](https://mcp.anki-addons-catalog.com/healthz) on Fly.io

@@ -16,7 +16,8 @@ directory. CLI flags override environment variables; `uvx anki-addons-mcp --help
 | `ANKI_MCP_SQL_ENABLED` / `_SQL_MAX_ROWS` / `_SQL_TIMEOUT_SECONDS` | `--no-sql` | `true` / `200` / `10` | `query_sql` limits |
 | `ANKI_MCP_MAINTENANCE_ACTIVE_DAYS` / `_STALE_DAYS` | | `180` / `730` | Maintenance label thresholds |
 | `ANKI_MCP_LOG_LEVEL` | `--log-level` | `INFO` | Logs go to stderr |
-| `HF_TOKEN` | | | Optional HuggingFace token for higher download rate limits (a Space secret) |
+| `ANKI_MCP_COMMIT` | | | The commit the server runs, shown in `/healthz`; the Docker image sets it from the build arg `GIT_SHA` |
+| `HF_TOKEN` | | | Optional HuggingFace token for higher download rate limits (on Fly.io, an app secret) |
 
 ## Serve a local copy of the dataset
 
