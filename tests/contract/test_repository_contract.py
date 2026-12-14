@@ -86,6 +86,9 @@ def test_forum_topic_source_in_details(repository: AddonRepository) -> None:
     assert kanji.forum.topic_source == "contact_author"
     assert occlusion.forum is not None
     assert occlusion.forum.topic_source == "ai"
+    new_addon = repository.get_addon(NEW_ADDON)
+    assert new_addon is not None and new_addon.forum is not None
+    assert new_addon.forum.topic_source == "topic_link"
 
 
 def test_list_reviews_newest_first_with_counts(repository: AddonRepository) -> None:
@@ -367,7 +370,7 @@ def test_find_text_no_match(repository: AddonRepository) -> None:
     (AddonFilters(min_stars=100), {OCCLUSION, HEATMAP}),
     (AddonFilters(has_github=False), {NO_GITHUB}),
     (AddonFilters(has_tests=True), {KANJI, OCCLUSION}),
-    (AddonFilters(has_forum=True), {KANJI, OCCLUSION}),
+    (AddonFilters(has_forum=True), {KANJI, OCCLUSION, NEW_ADDON}),
     (AddonFilters(language="javascript"), {OCCLUSION}),
     (AddonFilters(language="HANDLEBARS"), {KANJI}),
     # Several languages must all be found, in the repo or the package.
@@ -501,7 +504,7 @@ def test_aggregation(repository: AddonRepository) -> None:
     aggregation = repository.get_aggregation()
     assert aggregation.addon_number == 8
     assert aggregation.addon_with_github_number == 7
-    assert aggregation.addon_with_anki_forum_page_number == 2
+    assert aggregation.addon_with_anki_forum_page_number == 3
     assert aggregation.addon_with_unit_tests_number == 2
     assert repository.get_aggregation(OLD).addon_number == 8
 

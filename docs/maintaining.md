@@ -28,44 +28,49 @@ Step 3 for an existing Space is automated by the skill `/deploy`: it suggests th
 tests locally first when it has no green CI), waits for the rebuild and smoke-tests the endpoint. It only moves
 the Space forward and never force-pushes.
 
-## Update the dataset version
+## Follow dataset updates
 
-The server reads the dataset at a frozen revision: the default of `hf_revision` in
-`src/anki_addons_mcp/config.py`. The dataset publishes these refs (its
+The server reads the dataset at the revision `hf_revision` (`src/anki_addons_mcp/config.py`), by default the branch
+`v2`. The dataset publishes these refs (its
 [versioning](https://github.com/Aleks-Ya/anki-addons-dataset/blob/main/docs/dataset/versioning.md) and
 [changelog](https://github.com/Aleks-Ya/anki-addons-dataset/blob/main/docs/dataset/changelog.md)):
 
 | Revision | Gets |
 |---|---|
-| `vMAJOR.MINOR-<date>` tag, e.g. `v2.0-2026-12-01` | never changes; one per monthly snapshot |
-| `vMAJOR` branch, e.g. `v2` | every daily update of `latest/`, never a breaking change |
+| `vMAJOR` branch, e.g. `v2` (the default) | every daily update of `latest/`, never a breaking change |
 | `main` branch | every daily update of `latest/` and every change, including breaking |
+| `vMAJOR.MINOR-<date>` tag, e.g. `v2.0-2026-12-01` | never changes; one per monthly snapshot |
 
-The default is a tag, so the data is reproducible and no schema change reaches the server untested. The cost is
-that the hourly refresh finds nothing new: a new monthly snapshot reaches users only with a new release of the
-server.
+Every `ANKI_MCP_REFRESH_INTERVAL_SECONDS` (hourly) the server checks the branch head, switches to a new one without a
+restart and deletes the cached revisions older than the one it replaced. New data and MINOR (additive) dataset
+versions reach users without a server release. The cost: a MINOR change is served before the code describes it, e.g.
+a new enum value shows up as a plain string. Anyone who needs reproducible results sets a tag in
+`ANKI_MCP_HF_REVISION`.
 
-1. List the version tags (ignore the `backup-*` tags):
+The dataset version the code is adapted to, and the HuggingFace commit it was verified on, are recorded in
+`.claude/skills/update-dataset/adopted.json`.
+
+1. Check the dataset version of the branch head against `adopted.json`:
    ```bash
-   uv run python -c "from huggingface_hub import HfApi; print([t.name for t in HfApi().list_repo_refs('Ya-Alex/anki-addons', repo_type='dataset').tags if t.name.startswith('v')])"
+   uv run python -c "import json; from huggingface_hub import hf_hub_download; print(json.load(open(hf_hub_download('Ya-Alex/anki-addons', 'latest/metadata.json', repo_type='dataset', revision='v2')))['dataset_version'])"
    ```
-   `list_repo_refs` shows the annotated tag object as a tag's target, not the commit; the commit the server
-   loads is `HfApi().dataset_info('Ya-Alex/anki-addons', revision='<tag>').sha`.
-2. Read the dataset changelog since the current tag and adapt the code to schema changes. A MAJOR bump means a
-   column was removed or renamed.
-3. Set the new tag in `hf_revision` (`src/anki_addons_mcp/config.py`) and in the `ANKI_MCP_HF_REVISION` default
-   in [Configuration](configuration.md).
-4. Run the tests, then start the server against the new tag and check that the log shows its commit and that
-   `list_snapshots` lists the new snapshot:
+2. A new MINOR: read the dataset changelog since the adopted version, describe the new values and expose the new
+   columns, and record the new version and commit in `adopted.json`. `hf_revision` stays.
+3. A new MAJOR comes as a new branch (`v3`): adapt the code to the breaking changes, set `hf_revision` and the
+   `ANKI_MCP_HF_REVISION` default in [Configuration](configuration.md) to the new branch, and update `adopted.json`.
+4. Run the tests, then start the server and check that the log shows the commit and that `list_snapshots` lists the
+   newest snapshot:
    ```bash
    uv run anki-addons-mcp --transport http --port 8000
    ```
-5. [Release a new version](#release-a-new-version) and [deploy](#deploy-to-a-huggingface-space) it.
+5. [Release a new version](#release-a-new-version) and [deploy](#deploy-to-a-huggingface-space) it. A MINOR
+   adaptation only improves descriptions, so it can wait for the next release.
 
-Steps 1–4 are automated by the skill `/update-dataset`. Its scripts compare the two tags (changelog, docs, real Parquet
-schemas and values), list the dataset columns the server doesn't read yet, check the dataset for inconsistencies and
-run every tool against the real data. The skill negotiates a modification plan before it edits anything, and it writes
-what must change in the dataset itself as a ready-to-paste AI prompt for the dataset repo.
+Steps 1–4 are automated by the skill `/update-dataset`. Its scripts compare the adopted commit with the branch head
+(changelog, docs, real Parquet schemas and values), list the dataset columns the server doesn't read yet, check the
+dataset for inconsistencies and run every tool against the real data. The skill negotiates a modification plan
+before it edits anything, and it writes what must change in the dataset itself as a ready-to-paste AI prompt for the
+dataset repo.
 
 ## Release a new version
 

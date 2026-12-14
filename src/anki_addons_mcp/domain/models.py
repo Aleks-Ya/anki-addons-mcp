@@ -271,9 +271,12 @@ class ForumInfo(BaseModel):
     topic_source: str | None = Field(
         default=None, description="How the topic was found: 'override' (set by hand), 'contact_author' (the "
                                   "AnkiWeb Contact Author link), 'ai' (a description link an LLM confirmed as the "
-                                  "addon's own topic), 'most_linked' (an unverified description link) or "
+                                  "addon's own topic), 'most_linked' (an unverified description link), "
                                   "'title_match' (a forum Add-ons topic the page doesn't link, matched by title and "
-                                  "confirmed by an LLM)")
+                                  "confirmed by an LLM), 'topic_link' (such a topic whose first post links the "
+                                  "addon's AnkiWeb page, by its author or confirmed by an LLM; it wins over "
+                                  "'title_match') or 'package_link' (such a topic a file of the newest package "
+                                  "links, confirmed by an LLM)")
 
 
 class AiInfo(BaseModel):

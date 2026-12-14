@@ -268,7 +268,7 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
             return catalog.by_author(github_user, parse_snapshot(snapshot), author_id, addon_id)
 
     @mcp.tool(annotations=READ_ONLY, description=(
-        "One addon across monthly snapshots: rating, likes, GitHub stars, update date and Anki version, "
+        "One addon across snapshots (monthly, plus the daily latest): rating, likes, GitHub stars, update date and Anki version, "
         "and whether it was listed. Loading old snapshots for the first time can take a while."))
     def get_addon_history(addon_id: AddonId, from_date: date | None = None,
                           to_date: date | None = None) -> AddonHistory:
@@ -328,7 +328,7 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
         with tool_errors():
             return services.repository.list_anki_versions(parse_snapshot(snapshot))
 
-    @mcp.tool(annotations=READ_ONLY, description="Available dataset snapshots (monthly) with their metadata.")
+    @mcp.tool(annotations=READ_ONLY, description="Available dataset snapshots (monthly, plus the daily latest) with their metadata.")
     def list_snapshots() -> list[SnapshotInfo]:
         with tool_errors():
             return services.snapshots.list()

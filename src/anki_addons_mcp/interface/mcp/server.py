@@ -10,7 +10,7 @@ from anki_addons_mcp.interface.mcp.tools import register_tools
 
 INSTRUCTIONS = """\
 Read-only access to the Anki Addons dataset: every addon in the AnkiWeb catalog, enriched with GitHub,
-Anki Forum and AI-summary and AI-tag data, published as monthly snapshots.
+Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a daily latest one.
 - Start with search_addons (free text) or filter_addons (structured); both return compact addon cards.
   search_addons accepts every filter of filter_addons, so a query can be narrowed the same way.
 - Use get_addon for one full record and get_addon_readme/get_addon_description for long texts.

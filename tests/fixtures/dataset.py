@@ -346,7 +346,9 @@ def latest_records() -> list[dict[str, Any]]:
               branches=[("25.02", "+")], description="Quiz yourself on kanji meanings.",
               ai_summary="Kanji meaning quiz.", ai_tags=["quiz", "dictionary"], forked_from=(KANJI, "github_fork"),
               github=github("frank", "kanji-quiz", stars=5, topics=["kanji", "quiz"],
-                            fork_source="alice/kanji-helper")),
+                            fork_source="alice/kanji-helper"),
+              # A dataset 2.1 topic_source: only the LATEST snapshot was built with it.
+              forum=forum(33, 4, topic_source="topic_link")),
         addon(SAME_AUTHOR, "Alice Utilities", rating=42, likes=41, dislikes=1, update_date="2026-05-05",
               anki_version="23.10~", branches=[("23.10", "+")], description="Assorted utilities.",
               author_addons=ALICE_ADDONS, forked_from=(NEW_ADDON, "override"),

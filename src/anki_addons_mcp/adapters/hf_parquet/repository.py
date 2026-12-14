@@ -334,6 +334,10 @@ class DuckDbAddonRepository(AddonRepository):
         with self._state_lock:
             self._state = new_state
         log.info("Dataset changed, switched to revision %s", new_state.source.revision)
+        try:
+            new_state.source.prune({new_state.source.revision, current.source.revision})
+        except Exception:
+            log.warning("Pruning the cached dataset revisions failed", exc_info=True)
         return True
 
     def list_snapshots(self) -> list[SnapshotInfo]:

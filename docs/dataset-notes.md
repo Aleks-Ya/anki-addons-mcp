@@ -20,15 +20,17 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
   repeat across them: count each repo once before summing in `query_sql`. `github.manifest` is the addon's own
   manifest in such a repo, and null when none is clearly its own.
 - **Forum topics.** `forum.topic_source` in `get_addon` tells how the topic was matched: `override`,
-  `contact_author`, `ai`, `most_linked` or `title_match`.
+  `contact_author`, `ai`, `most_linked`, `title_match`, `topic_link` (the topic's first post links the addon's AnkiWeb
+  page; it wins over `title_match`) or `package_link` (a file of the newest package links the topic).
 - **Maintenance label.** `assess_maintenance` labels an addon by dates and the archived flag only; a stable addon
   can go long without a commit and still answer its users, so read its signals too.
 
 ## Availability by snapshot
 
-Snapshots are monthly (`history/`). On a branch revision (`v2`, `main`) the latest snapshot is the daily `latest/`
-instead: its date changes every day and is not kept in history. Older snapshots lack data that was added to the
-dataset later:
+Snapshots are monthly (`history/`). On a branch revision (`v2`, the default, or `main`) the latest snapshot is the
+daily `latest/` instead: its date changes every day and is not kept in history, so `diff_snapshots` and the
+`monthly_ecosystem_digest` prompt without `from_snapshot` compare the newest monthly snapshot with a partial month.
+Older snapshots lack data that was added to the dataset later:
 
 | Data | Missing in | Affects |
 |---|---|---|
@@ -41,6 +43,7 @@ dataset later:
 | Package license, ClamAV scan | snapshots before 2026-11-01 (they need packages) | `get_addon_packages`, `get_addon` package |
 | Addon license from the package (`package_file`, `package_header`) | snapshots before 2026-11-01: the license comes from GitHub, the README or the description only | `license` on cards and in `get_addon` |
 | AnkiWeb authors | snapshots collected before authors were tracked | `list_addons_by_author` by `author_id`/`addon_id`, `author_id` filter; use `github_user` instead |
+| Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1 (today every `history/` snapshot), which also have fewer forum topics | `get_addon` `forum` |
 
 History tools (`get_addon_history`, `diff_snapshots`) download older snapshots on first use, which can take a
 minute.

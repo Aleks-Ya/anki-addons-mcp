@@ -14,7 +14,7 @@ short_description: MCP server for the Anki Addons dataset
 
 An [MCP](https://modelcontextprotocol.io) server that gives LLM clients read-only access to the
 [Anki Addons dataset](https://huggingface.co/datasets/Ya-Alex/anki-addons): every addon in the AnkiWeb
-catalog, enriched with GitHub, Anki Forum and AI-summary and AI-tag data, published as monthly snapshots.
+catalog, enriched with GitHub, Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a daily latest one.
 
 It answers questions such as "which addon does X?", "will it work on Anki 25.02?", "is it maintained?",
 and "what changed since last month?".
@@ -67,7 +67,7 @@ The Space sleeps after inactivity, so the first request can take a while. To hos
 - **Assess maintenance**: activity signals and an active / stale / abandoned label.
 - **Compare forks**: the original, its forks and forks of forks side by side, e.g. to find a maintained fork
   of an abandoned addon.
-- **Track changes** of one addon or the whole catalog across monthly snapshots, and get statistics.
+- **Track changes** of one addon or the whole catalog across snapshots, and get statistics.
 - **Run SQL**: one sandboxed DuckDB `SELECT` for questions the other tools cannot answer.
 - **Prompts** for common workflows, e.g. `find_addon_for_task`, `upgrade_readiness`, `before_you_build`.
 

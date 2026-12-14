@@ -13,6 +13,7 @@ GITHUB_REPO = "Aleks-Ya/anki-addons-dataset"
 MCP_ROOT = Path(__file__).resolve().parents[4]
 DATASET_REPO = MCP_ROOT.parent / "anki-addons-dataset"
 LOCAL_BUNDLE = Path.home() / "anki-addons-dataset" / "bundle"
+ADOPTED_FILE = Path(__file__).resolve().parents[1] / "adopted.json"
 
 _TAG = re.compile(r"^v(\d+)\.(\d+)-(\d{4}-\d{2}-\d{2})(?:-(\d+))?$")
 
@@ -45,12 +46,18 @@ def version_tags(api: HfApi) -> list[VersionTag]:
 
 
 def baseline_revision() -> str:
-    """The revision the server is pinned to: the hf_revision default, not overridden by env or .env."""
+    """The revision the server follows (a branch): the hf_revision default, not overridden by env or .env."""
     from anki_addons_mcp.config import Settings
 
     default = Settings.model_fields["hf_revision"].default
     assert isinstance(default, str)
     return default
+
+
+def adopted() -> dict[str, str]:
+    """The dataset version the code is adapted to and the HF commit it was verified on (adopted.json)."""
+    result: dict[str, str] = json.loads(ADOPTED_FILE.read_text())
+    return result
 
 
 def revision_sha(api: HfApi, revision: str) -> str:

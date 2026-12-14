@@ -52,6 +52,10 @@ class DatasetSource(Protocol):
 
     def readme(self) -> str | None: ...
 
+    def prune(self, keep: set[str]) -> None:
+        """Delete the cached files of the revisions not in keep; a no-op for an uncached source."""
+        ...
+
 
 def _info(raw: dict[str, Any], snapshot: date, latest: bool) -> SnapshotInfo:
     return SnapshotInfo(
@@ -83,6 +87,9 @@ class _BaseSource:
 
     def package_url(self, addon_id: int, file_name: str) -> str | None:
         raise NotImplementedError
+
+    def prune(self, keep: set[str]) -> None:
+        return None
 
     def latest_date(self) -> date:
         with self._lock:
@@ -200,6 +207,19 @@ class HfDatasetSource(_BaseSource):
     def _read_json(self, relative: str) -> dict[str, Any]:
         result: dict[str, Any] = json.loads(self._download(relative).read_text())
         return result
+
+    def prune(self, keep: set[str]) -> None:
+        from huggingface_hub import scan_cache_dir
+
+        cache = scan_cache_dir(self._cache_dir)
+        stale = [revision.commit_hash for repo in cache.repos
+                 if repo.repo_id == self._repo_id and repo.repo_type == "dataset"
+                 for revision in repo.revisions if revision.commit_hash not in keep]
+        if not stale:
+            return
+        strategy = cache.delete_revisions(*stale)
+        strategy.execute()
+        log.info("Pruned %d cached dataset revision(s), freed %s", len(stale), strategy.expected_freed_size_str)
 
     def _history_names(self) -> list[str]:
         from huggingface_hub import RepoFolder

@@ -173,7 +173,9 @@ FLAT_COLUMNS: list[tuple[str, str, str]] = [
     ("forum_topic_source", "forum.topic_source",
      ("VARCHAR, how the topic was found: 'override', 'contact_author', 'ai' (a description link an LLM confirmed "
       "as the addon's own topic), 'most_linked' (an unverified description link), 'title_match' (a forum Add-ons "
-      "topic the page doesn't link, matched by title and confirmed by an LLM)")),
+      "topic the page doesn't link, matched by title and confirmed by an LLM), 'topic_link' (such a topic whose "
+      "first post links the addon's AnkiWeb page, by its author or confirmed by an LLM; it wins over "
+      "'title_match'), 'package_link' (such a topic a file of the newest package links, confirmed by an LLM)")),
     ("ai_summary", "ai.summary", "VARCHAR, LLM-generated summary (may be inaccurate)"),
     ("ai_model", "ai.model", "VARCHAR, model that wrote ai_summary"),
     ("ai_tags", "ai.tags", "VARCHAR[], LLM-picked tags (may be inaccurate), names from the `tags` table"),

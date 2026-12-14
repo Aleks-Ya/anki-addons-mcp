@@ -54,7 +54,7 @@ matched in the AnkiWeb description (e.g. `vibe-coded`); each appears only when f
 
 | Tool | Use it to |
 |---|---|
-| `list_snapshots` | List the available monthly snapshots |
+| `list_snapshots` | List the available snapshots: monthly ones plus the daily latest |
 | `list_tags` | List the AI tag vocabulary with descriptions and addon counts |
 | `list_anki_versions` | List the stable Anki releases of a snapshot, newest first, with release dates |
 
