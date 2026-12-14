@@ -88,7 +88,7 @@ class _BaseSource:
     def package_url(self, addon_id: int, file_name: str) -> str | None:
         raise NotImplementedError
 
-    def prune(self, keep: set[str]) -> None:
+    def prune(self, keep: set[str]) -> None:  # NOSONAR - DatasetSource method, nothing cached to prune
         return None
 
     def latest_date(self) -> date:

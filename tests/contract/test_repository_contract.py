@@ -87,7 +87,8 @@ def test_forum_topic_source_in_details(repository: AddonRepository) -> None:
     assert occlusion.forum is not None
     assert occlusion.forum.topic_source == "ai"
     new_addon = repository.get_addon(NEW_ADDON)
-    assert new_addon is not None and new_addon.forum is not None
+    assert new_addon is not None
+    assert new_addon.forum is not None
     assert new_addon.forum.topic_source == "topic_link"
 
 
