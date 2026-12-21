@@ -16,19 +16,17 @@ addresses. A rollback to an older commit needs a confirmation. There is no `fly.
 plain `fly deploy` stops.
 
 How the app behaves:
-- **Sleep:** `auto_stop_machines = "stop"`. Fly's proxy stops the machine a few minutes after the last request,
-  and the next request starts it. Every start downloads the latest snapshot into the HF cache on the ephemeral
-  rootfs and loads it: the first request takes about 10 seconds longer (measured: the machine starts in 1 s, the
-  server in 3 s, and the dataset loads in 6 s). A stopped machine costs only its rootfs. While it runs, the server
-  checks for a new dataset revision hourly, as everywhere ("suspend" is not used: a resumed machine would serve its
-  old dataset until that check).
+- **Always running:** `auto_stop_machines = "off"` and `min_machines_running = 1`, so the one machine never
+  sleeps. The server checks for a new dataset revision hourly, as everywhere. A deploy or restart downloads the
+  latest snapshot into the HF cache on the ephemeral rootfs and loads it (measured: the machine starts in 1 s, the
+  server in 3 s, and the dataset loads in 6 s). `auto_start_machines = true` starts the machine again if it ever
+  stops.
 - **Memory** (RSS measured in the image on 1 CPU, 2026-12-14): 280 MB after start, about 440 MB under a heavy
   workload, about 600 MB with the tables of all 20 snapshots loaded. The peak is a refresh, which loads the new
   daily dataset while the old one is still in memory: about 625 MB after a normal workload, 790 MB at worst. Hence
   1 GB, with swap as a safety net. Each monthly snapshot adds about 17 MB to the worst case. Check the app's
   **Monitoring** page on fly.io when it grows.
-- **Scanners:** bots probe every public hostname (e.g. `/v1/mcp`, `/.env`) and wake the machine now and then. They
-  get 404s; the cost is the few minutes the machine runs afterwards.
+- **Scanners:** bots probe every public hostname (e.g. `/v1/mcp`, `/.env`) now and then. They get 404s.
 - **Logs:** `fly logs --app anki-addons-mcp --no-tail`, or the **Monitoring** page.
 - **Usage:** every initialize, tool call, resource read and prompt get logs one `anki_addons_mcp.usage` line, e.g.
   `usage method=tools/call name=search_addons client=claude-ai/1.0 ua="…" status=ok ms=84`. `client` is the
@@ -36,17 +34,8 @@ How the app behaves:
   before it does); `status` is `ok`, `tool_error` or `error`. Arguments are never logged. Search for
   `anki_addons_mcp.usage` in the app's log search (Grafana, from the **Monitoring** page), which keeps 7 days, so
   look at it weekly; `fly logs` shows only the latest lines.
-- **Cost:** per second while running (1 GB: $6.70 a month if it never slept), $0.15/GB-month of rootfs while
-  stopped, and $0.02/GB of outbound traffic. The certificate (one of the org's first 10) and the shared IPv4 and
-  IPv6 addresses are free. The machine runs for at least a few minutes after each request before it stops, and the
-  image is 181 MB, so:
-
-  | Usage | Cost a month |
-  |---|---|
-  | Nobody uses it | about $0.10 (rootfs) |
-  | About 2 hours a day | about $0.65 |
-  | About 8 hours a day | about $2.35 |
-  | Always running | $6.70 |
+- **Cost:** about $6.70 a month for the always-running machine (shared-cpu-1x, 1 GB), plus $0.02/GB of outbound
+  traffic. The certificate (one of the org's first 10) and the shared IPv4 and IPv6 addresses are free.
 
 To create the app again:
 

@@ -96,8 +96,8 @@ npx @modelcontextprotocol/inspector --cli https://mcp.anki-addons-catalog.com/mc
   --method tools/call --tool-name search_addons --tool-arg query="image occlusion" --tool-arg limit=3
 ```
 
-The server sleeps when nobody uses it, so the first request can be slow while it wakes up. Server logs are in
-`fly logs --app anki-addons-mcp` (or the app's **Monitoring** page on fly.io), not in the Inspector.
+Server logs are in `fly logs --app anki-addons-mcp` (or the app's **Monitoring** page on fly.io), not in the
+Inspector.
 
 **Tips**
 - **Timeouts:** the first start downloads the latest snapshot (~20 MB). The first `get_addon_history` or

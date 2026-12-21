@@ -44,7 +44,7 @@ uv run python .claude/skills/deploy/scripts/candidates.py
 
 It prints `local`, `dev` (origin/main), `release` and `deployed` as `<name>: <sha> <version> <pushed|tagged|unpushed>`
 (or `none`), then `running: <stage> <sha>`. Ask with AskUserQuestion, with what the app runs in the question, e.g.
-"The app runs 0.15.0 (8861878, stopped). Which commit to deploy?", one option per distinct candidate with the version
+"The app runs 0.15.0 (8861878, started). Which commit to deploy?", one option per distinct candidate with the version
 and short sha as the label and its state in the description:
 
 - `0.16.0 (abc1234)`: the latest release
@@ -85,8 +85,8 @@ record (docs/maintaining.md → "Custom domain"). On a `FAIL`, report it with th
 
 ## On Fly.io
 
-- **Sleep:** the app stops when nobody uses it and the next request starts it. Every start loads the latest dataset,
-  so the first request takes several seconds. A stopped machine counts as running in the scripts.
+- **Always running:** the machine never sleeps (`auto_stop_machines = "off"`). If it ever stops, the next request
+  starts it, so a stopped machine counts as running in the scripts.
 - **Downtime:** one machine, so a deploy replaces it; the server is down for a few seconds plus the dataset load.
 - **Logs:** `fly logs --app anki-addons-mcp --no-tail`, or the app's **Monitoring** page on fly.io (memory, CPU).
 

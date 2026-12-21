@@ -19,7 +19,7 @@ DOMAIN = "https://mcp.anki-addons-catalog.com"
 VERSION_FILE = "src/anki_addons_mcp/__init__.py"
 
 SHA = re.compile(r"[0-9a-f]{40}")
-# A stopped or suspended machine serves the next request (auto-start), so it counts as running.
+# The app is always running, but a machine that stops anyway serves the next request (auto-start), so it counts.
 RUNNING = {"started", "stopped", "suspended"}
 FAILED = {"failed", "launch_failed", "destroyed", "destroying"}
 State = Literal["running", "starting", "error"]

@@ -7,9 +7,8 @@ For each address it checks:
 - initialize: the MCP server answers with the version of <sha>;
 - tools/list: it lists tools, all annotated read-only, and the names are printed;
 - search_addons: a search returns addon cards without an error.
-The app sleeps when idle, so the first request may wait for it to start and load the dataset. Prints one
-"PASS|FAIL <address> <check>: <detail>" line per check (WARN when the custom domain has no DNS record yet) and exits
-0 when nothing failed, 1 otherwise.
+Prints one "PASS|FAIL <address> <check>: <detail>" line per check (WARN when the custom domain has no DNS record
+yet) and exits 0 when nothing failed, 1 otherwise.
 """
 import json
 import socket

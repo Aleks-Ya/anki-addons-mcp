@@ -40,8 +40,7 @@ Connect to the hosted instance by URL:
 claude mcp add --transport http anki-addons https://mcp.anki-addons-catalog.com/mcp
 ```
 
-The server sleeps when nobody uses it and wakes on the next request, so the first request after a pause takes
-about 10 seconds longer. To host your own instance, see [Configuration](docs/configuration.md#serve-over-http) and
+To host your own instance, see [Configuration](docs/configuration.md#serve-over-http) and
 [Deploy to Fly.io](docs/maintaining.md#deploy-to-flyio).
 
 ## What it can do
