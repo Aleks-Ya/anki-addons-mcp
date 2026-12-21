@@ -9,11 +9,12 @@ The public server runs on the Fly.io app `anki-addons-mcp`, configured by `fly/p
 Hub like any other instance. The endpoint is `https://mcp.anki-addons-catalog.com/mcp`, also reachable at
 `https://anki-addons-mcp.fly.dev/mcp`. `/healthz` reports the version and the commit the image was built from.
 
-Deploy with the skill `/deploy`. It suggests the latest release and the head of `main` (any commit can be chosen),
-exports the commit with `git archive`, and runs `fly deploy` there on Fly's remote builder with the build arg
-`GIT_SHA` and the commit as the image label. Then it waits until the machine runs that commit and smoke-tests both
-addresses. A rollback to an older commit needs a confirmation. There is no `fly.toml` in the repository root, so a
-plain `fly deploy` stops.
+Deploy with the skill `/deploy` (`/deploy staging` first, then `/deploy production`; without an argument it asks
+which [environment](#staging)). It suggests the latest release and the head of `main` (any commit can be chosen),
+exports the commit with `git archive`, and runs `fly deploy` there on Fly's remote builder with the environment's
+config, the build arg `GIT_SHA` and the commit as the image label. Then it waits until the machine runs that commit
+and smoke-tests the addresses. A rollback of production to an older commit needs a confirmation. There is no
+`fly.toml` in the repository root, so a plain `fly deploy` stops.
 
 How the app behaves:
 - **Always running:** `auto_stop_machines = "off"` and `min_machines_running = 1`, so the one machine never
@@ -43,7 +44,7 @@ To create the app again:
 2. Create the app: `fly apps create anki-addons-mcp`.
 3. Optionally set a read-only HF token for higher download rate limits (Fly's outbound IPs are shared). `--stage`
    applies it with the next deploy: `fly secrets set --stage --app anki-addons-mcp HF_TOKEN=…`
-4. Deploy with `/deploy`.
+4. Deploy with `/deploy production`.
 5. Set up the custom domain (below).
 
 ### Custom domain (mcp.anki-addons-catalog.com)
@@ -66,6 +67,23 @@ issued before any traffic goes to the app.
    `https://mcp.anki-addons-catalog.com/healthz`. `/deploy` smoke-tests the domain too.
 
 A future move to another host only changes the `CNAME mcp` record, not the address users registered.
+
+### Staging
+
+The app `anki-addons-mcp-staging` (`https://anki-addons-mcp-staging.fly.dev/mcp`, `fly/staging.toml`) runs any commit
+before it goes to production. Deploy to it with `/deploy staging`. It has the same machine, so it tests the same
+memory. It differs from production:
+
+- **Sleep:** `auto_stop_machines = "stop"` and `min_machines_running = 0`. Fly's proxy stops the machine a few
+  minutes after the last request, and the next request starts it. Every start loads the latest dataset, so the first
+  request after a pause takes about 10 seconds longer (the machine starts in 1 s, the server in 3 s, and the dataset
+  loads in 6 s). "suspend" is not used: a resumed machine would serve its old dataset until the hourly check.
+- **No custom domain**, and `/deploy` deploys a rollback or a commit from another clone without asking.
+- **Cost:** per second while running, $0.15/GB-month of rootfs while stopped (about $0.10 a month when nobody uses
+  it), so well under $1 a month for occasional tests.
+
+To create it again: `fly apps create anki-addons-mcp-staging`, optionally
+`fly secrets set --stage --app anki-addons-mcp-staging HF_TOKEN=…`, then `/deploy staging`.
 
 ## Follow dataset updates
 

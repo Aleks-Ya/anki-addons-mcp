@@ -1,6 +1,6 @@
-# The public MCP server on Fly.io (https://mcp.anki-addons-catalog.com/mcp). Deploy only with /deploy: it builds an
-# exported commit with this config. There is no fly.toml in the repository root, so a plain `fly deploy` stops.
-# Setup, domain and cost: docs/maintaining.md → "Deploy to Fly.io".
+# The public MCP server on Fly.io (https://mcp.anki-addons-catalog.com/mcp). Deploy only with /deploy production: it
+# builds an exported commit with this config. There is no fly.toml in the repository root, so a plain `fly deploy`
+# stops. Setup, domain and cost: docs/maintaining.md → "Deploy to Fly.io".
 app = "anki-addons-mcp"
 primary_region = "iad"
 kill_signal = "SIGTERM"  # uvicorn stops gracefully on SIGTERM

@@ -1,14 +1,15 @@
-"""Smoke-test the live server after /deploy, on the fly.dev address and on the custom domain.
+"""Smoke-test the live server of an environment after /deploy, on its fly.dev address and its custom domain, if any.
 
-Usage: uv run python .claude/skills/deploy/scripts/smoke.py <sha>
+Usage: uv run python .claude/skills/deploy/scripts/smoke.py <sha> <production|staging>
 For each address it checks:
 - healthz: /healthz reports the version of <sha> and the commit <sha> itself (the deploy passes it as GIT_SHA), which
   proves the app runs that commit;
 - initialize: the MCP server answers with the version of <sha>;
 - tools/list: it lists tools, all annotated read-only, and the names are printed;
 - search_addons: a search returns addon cards without an error.
-Prints one "PASS|FAIL <address> <check>: <detail>" line per check (WARN when the custom domain has no DNS record
-yet) and exits 0 when nothing failed, 1 otherwise.
+Staging sleeps when idle, so its first request may wait for the machine to start and load the dataset. Prints one
+"PASS|FAIL <address> <check>: <detail>" line per check (WARN when the custom domain has no DNS record yet) and exits
+0 when nothing failed, 1 otherwise.
 """
 import json
 import socket
@@ -17,7 +18,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from _common import DOMAIN, SITE, version_at
+from _common import Env, get_env, version_at
 
 TIMEOUT_SECONDS = 120
 HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
@@ -63,14 +64,14 @@ def checks(base: str, sha: str, version: str) -> list[tuple[str, bool, str]]:
     return results
 
 
-def main(sha: str) -> int:
+def main(sha: str, env: Env) -> int:
     version = version_at(sha)
     failed = False
-    for base in (SITE, DOMAIN):
+    for base in (env.site, *([env.domain] if env.domain else [])):
         try:
             results = checks(base, sha, version)
         except urllib.error.URLError as e:
-            no_dns = base == DOMAIN and isinstance(e.reason, socket.gaierror)
+            no_dns = base == env.domain and isinstance(e.reason, socket.gaierror)
             print(f"{'WARN' if no_dns else 'FAIL'} {base}: {e.reason}"
                   + (" (no DNS record yet: docs/maintaining.md → 'Custom domain')" if no_dns else ""))
             failed |= not no_dns
@@ -86,4 +87,6 @@ def main(sha: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: smoke.py <sha> <production|staging>")
+    sys.exit(main(sys.argv[1], get_env(sys.argv[2])))

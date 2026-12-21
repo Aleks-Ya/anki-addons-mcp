@@ -1,0 +1,36 @@
+# The staging MCP server on Fly.io (https://anki-addons-mcp-staging.fly.dev/mcp): the same machine as production,
+# but it sleeps when nobody uses it. Deploy only with /deploy staging. Setup and cost: docs/maintaining.md → "Staging".
+app = "anki-addons-mcp-staging"
+primary_region = "iad"
+kill_signal = "SIGTERM"  # uvicorn stops gracefully on SIGTERM
+kill_timeout = 10
+# A safety net for spikes. Measured RSS (2026-12-14): 280 MB after start, about 440 MB under a heavy workload,
+# 600 MB with the tables of all 20 snapshots, and 790 MB at worst while a refresh loads the new daily dataset next to
+# that old one (about 625 MB after a normal workload).
+swap_size_mb = 512
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"  # sleeps when idle and costs only its rootfs; every start loads the latest dataset
+  auto_start_machines = true  # the next request starts it
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

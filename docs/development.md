@@ -80,15 +80,19 @@ npx @modelcontextprotocol/inspector
 In the UI, set **Transport Type** to *Streamable HTTP* and **URL** to `http://localhost:8000/mcp`, then
 click **Connect**. For the Docker image, use `http://localhost:8080/mcp`.
 
-**Deployed server.** Open the Inspector UI already connected to the [hosted server](maintaining.md#deploy-to-flyio):
+**Deployed servers.** Open the Inspector UI already connected to the
+[production](maintaining.md#deploy-to-flyio) or the [staging](maintaining.md#staging) server:
 
 ```bash
+# Production
 npx @modelcontextprotocol/inspector --transport http --server-url https://mcp.anki-addons-catalog.com/mcp
+# Staging
+npx @modelcontextprotocol/inspector --transport http --server-url https://anki-addons-mcp-staging.fly.dev/mcp
 ```
 
-The UI opens at `http://localhost:6274` with **Transport Type** set to *Streamable HTTP* and **URL** set to
-`https://mcp.anki-addons-catalog.com/mcp`; click **Connect**. The CLI mode runs a single request and
-prints the JSON:
+The UI opens at `http://localhost:6274` with **Transport Type** set to *Streamable HTTP* and **URL** set to the
+server's address; click **Connect**. Staging sleeps when nobody uses it, so the first request after a pause takes
+about 10 seconds longer. The CLI mode runs a single request and prints the JSON (for staging, use its URL):
 
 ```bash
 npx @modelcontextprotocol/inspector --cli https://mcp.anki-addons-catalog.com/mcp --transport http --method tools/list
@@ -96,8 +100,8 @@ npx @modelcontextprotocol/inspector --cli https://mcp.anki-addons-catalog.com/mc
   --method tools/call --tool-name search_addons --tool-arg query="image occlusion" --tool-arg limit=3
 ```
 
-Server logs are in `fly logs --app anki-addons-mcp` (or the app's **Monitoring** page on fly.io), not in the
-Inspector.
+Server logs are in `fly logs --app anki-addons-mcp` (staging: `--app anki-addons-mcp-staging`), or the app's
+**Monitoring** page on fly.io, not in the Inspector.
 
 **Tips**
 - **Timeouts:** the first start downloads the latest snapshot (~20 MB). The first `get_addon_history` or

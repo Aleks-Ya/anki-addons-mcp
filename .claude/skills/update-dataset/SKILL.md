@@ -221,4 +221,4 @@ Report in two explicitly separate parts:
 - **Dataset change requests**: the numbered list with blocking/not blocking, and the path of the prompt file; or
   "None".
 
-Then suggest the next steps: `/push`, then `/release`, then `/deploy` (docs/maintaining.md, step 5).
+Then suggest the next steps: `/push`, then `/release`, then `/deploy staging` and `/deploy production` (docs/maintaining.md, step 5).

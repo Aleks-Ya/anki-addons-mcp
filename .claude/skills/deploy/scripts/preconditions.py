@@ -1,31 +1,32 @@
-"""Check what /deploy needs: the fly CLI, its login, the app, the config, and a tree with nothing uncommitted.
+"""Check what /deploy needs: the fly CLI, its login, the environment's app and config, and a clean tree.
 
-Usage: uv run python .claude/skills/deploy/scripts/preconditions.py
+Usage: uv run python .claude/skills/deploy/scripts/preconditions.py <production|staging>
 Prints one "PASS|FAIL <check>: <detail>" line per check. Exits 0 when all pass, 1 when a Fly check fails (stop), and
 2 when only uncommitted changes fail: only commits are deployed, so ask whether to commit them first.
 """
 import shutil
 import sys
 
-from _common import APP, CONFIG, ROOT, fly, git
+from _common import ROOT, Env, fly, get_env, git
 
 
-def fly_checks() -> list[tuple[str, bool, str]]:
+def fly_checks(env: Env) -> list[tuple[str, bool, str]]:
     path = shutil.which("fly")
     if path is None:
         return [("fly", False, "the fly CLI is not on the PATH: https://fly.io/docs/flyctl/install/")]
     checks = [("fly", True, path)]
     login = fly("auth", "whoami").returncode == 0
     checks.append(("login", login, "logged in" if login else "run: fly auth login"))
-    checks.append(("config", CONFIG.is_file(), str(CONFIG.relative_to(ROOT))))
+    checks.append(("config", env.config.is_file(), str(env.config.relative_to(ROOT))))
     if login:
-        app = fly("status", "--app", APP).returncode == 0
-        checks.append(("app", app, APP if app else f"no app {APP}: see docs/maintaining.md → 'Deploy to Fly.io'"))
+        app = fly("status", "--app", env.app).returncode == 0
+        section = "Staging" if env.name == "staging" else "Deploy to Fly.io"
+        checks.append(("app", app, env.app if app else f"no app {env.app}: see docs/maintaining.md → '{section}'"))
     return checks
 
 
-def main() -> int:
-    checks = fly_checks()
+def main(env: Env) -> int:
+    checks = fly_checks(env)
     dirty = git("status", "--porcelain")
     for name, ok, detail in [*checks, ("committed", not dirty, ", ".join(dirty.splitlines()) or "clean tree")]:
         print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}")
@@ -33,4 +34,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: preconditions.py <production|staging>")
+    sys.exit(main(get_env(sys.argv[1])))

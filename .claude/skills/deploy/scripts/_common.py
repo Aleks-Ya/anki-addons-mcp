@@ -1,8 +1,10 @@
-"""Shared helpers of the deploy scripts: the Fly.io app, git, and what the app's machines run.
+"""Shared helpers of the deploy scripts: the environments, git, and what an app's machines run.
 
-Fly.io is the only host, and this module is the only one that knows it besides `deploy.py`. A deploy labels the
-image with the commit (`--image-label <sha>`), so the image tag of a machine is the commit it runs, and passes the
-commit as the build arg GIT_SHA, so `/healthz` reports it too.
+Each environment (`production`, `staging`) is a Fly.io app with its own config in fly/. Every script takes the
+environment's name, so a deploy to staging can't touch or check production by mistake. Fly.io is the only host, and
+this module is the only one that knows it besides `deploy.py`. A deploy labels the image with the commit
+(`--image-label <sha>`), so the image tag of a machine is the commit it runs, and passes the commit as the build arg
+GIT_SHA, so `/healthz` reports it too.
 """
 import json
 import re
@@ -12,14 +14,36 @@ from pathlib import Path
 from typing import Any, Literal
 
 ROOT = Path(__file__).resolve().parents[4]
-APP = "anki-addons-mcp"
-CONFIG = ROOT / "fly" / "production.toml"
-SITE = "https://anki-addons-mcp.fly.dev"
-DOMAIN = "https://mcp.anki-addons-catalog.com"
 VERSION_FILE = "src/anki_addons_mcp/__init__.py"
 
+
+@dataclass(frozen=True)
+class Env:
+    name: str
+    app: str
+    config: Path
+    site: str  # the fly.dev address
+    domain: str | None  # the custom domain, smoke-tested as well
+    confirm_rollback: bool  # a rollback or a foreign commit needs the user's confirmation; else it is deployed
+
+
+ENVS = {
+    "production": Env("production", "anki-addons-mcp", ROOT / "fly" / "production.toml",
+                      "https://anki-addons-mcp.fly.dev", "https://mcp.anki-addons-catalog.com", True),
+    "staging": Env("staging", "anki-addons-mcp-staging", ROOT / "fly" / "staging.toml",
+                   "https://anki-addons-mcp-staging.fly.dev", None, False),
+}
+
+
+def get_env(name: str) -> Env:
+    if name not in ENVS:
+        raise SystemExit(f"Unknown environment {name!r}: use {' or '.join(ENVS)}")
+    return ENVS[name]
+
+
 SHA = re.compile(r"[0-9a-f]{40}")
-# The app is always running, but a machine that stops anyway serves the next request (auto-start), so it counts.
+# A stopped or suspended machine serves the next request (auto-start), so it counts as running: staging sleeps when
+# idle.
 RUNNING = {"started", "stopped", "suspended"}
 FAILED = {"failed", "launch_failed", "destroyed", "destroying"}
 State = Literal["running", "starting", "error"]
@@ -55,10 +79,10 @@ def fly(*args: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
     return run("fly", *args, timeout=timeout)
 
 
-def machines() -> list[dict[str, Any]]:
-    result = fly("machines", "list", "--app", APP, "--json")
+def machines(app: str) -> list[dict[str, Any]]:
+    result = fly("machines", "list", "--app", app, "--json")
     if result.returncode != 0:
-        raise SystemExit(f"fly machines list --app {APP} failed: {result.stderr.strip()}")
+        raise SystemExit(f"fly machines list --app {app} failed: {result.stderr.strip()}")
     return json.loads(result.stdout or "[]") or []
 
 
@@ -86,8 +110,8 @@ class Status:
     count: int
 
 
-def status(listed: list[dict[str, Any]] | None = None) -> Status:
-    listed = machines() if listed is None else listed
+def status(app: str, listed: list[dict[str, Any]] | None = None) -> Status:
+    listed = machines(app) if listed is None else listed
     if not listed:
         return Status("no machines", None, None, "starting", 0)
     states = [machine_state(m) for m in listed]
