@@ -87,11 +87,11 @@ polls until the app's machine runs it.
 ## 4. Smoke-test the live endpoint
 
 ```bash
-uv run python .claude/skills/deploy/scripts/smoke.py <sha> <ENV>
+uv run python .claude/skills/deploy/scripts/smoke.py <rev> <ENV>
 ```
 
-It checks the fly.dev address and, on production, the custom domain: `/healthz` must report the version **and the commit** of
-`<sha>`, which proves the app runs exactly that commit. MCP `initialize` must report the version, `tools/list` must
+`<rev>` is the deployed commit: a full or short sha, or a tag. It checks the fly.dev address and, on production, the
+custom domain: `/healthz` must report the version **and the full sha** of the commit, which proves the app runs exactly that commit. MCP `initialize` must report the version, `tools/list` must
 list read-only tools, and `search_addons` must return cards. Exit 0 means every check passed. If the deployed commit
 added, removed or renamed tools, check that the printed list shows it. A `WARN` for the domain means it has no DNS
 record (docs/maintaining.md → "Custom domain"). On a `FAIL`, report it with the logs.

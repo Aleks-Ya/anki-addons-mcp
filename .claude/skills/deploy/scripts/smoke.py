@@ -1,10 +1,11 @@
 """Smoke-test the live server of an environment after /deploy, on its fly.dev address and its custom domain, if any.
 
-Usage: uv run python .claude/skills/deploy/scripts/smoke.py <sha> <production|staging>
+Usage: uv run python .claude/skills/deploy/scripts/smoke.py <rev> <production|staging>
+<rev> is any commit: a full or short sha, a tag or a branch; it is resolved to the full sha.
 For each address it checks:
-- healthz: /healthz reports the version of <sha> and the commit <sha> itself (the deploy passes it as GIT_SHA), which
+- healthz: /healthz reports the version of the commit and its full sha (the deploy passes it as GIT_SHA), which
   proves the app runs that commit;
-- initialize: the MCP server answers with the version of <sha>;
+- initialize: the MCP server answers with the version of the commit;
 - tools/list: it lists tools, all annotated read-only, and the names are printed;
 - search_addons: a search returns addon cards without an error.
 Staging sleeps when idle, so its first request may wait for the machine to start and load the dataset. Prints one
@@ -18,7 +19,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from _common import Env, get_env, version_at
+from _common import Env, get_env, ref_sha, version_at
 
 TIMEOUT_SECONDS = 120
 HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
@@ -64,7 +65,11 @@ def checks(base: str, sha: str, version: str) -> list[tuple[str, bool, str]]:
     return results
 
 
-def main(sha: str, env: Env) -> int:
+def main(rev: str, env: Env) -> int:
+    sha = ref_sha(rev)
+    if sha is None:
+        print(f"Not a commit: {rev}")
+        return 1
     version = version_at(sha)
     failed = False
     for base in (env.site, *([env.domain] if env.domain else [])):
@@ -88,5 +93,5 @@ def main(sha: str, env: Env) -> int:
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        raise SystemExit("usage: smoke.py <sha> <production|staging>")
+        raise SystemExit("usage: smoke.py <rev> <production|staging>")
     sys.exit(main(sys.argv[1], get_env(sys.argv[2])))
