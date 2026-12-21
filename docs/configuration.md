@@ -13,11 +13,12 @@ directory. CLI flags override environment variables; `uvx anki-addons-mcp --help
 | `ANKI_MCP_DATA_DIR` | `--data-dir` | | Dataset directory for `local_parquet` (`latest/`, `history/<date>/`) |
 | `ANKI_MCP_CACHE_DIR` | `--cache-dir` | HF cache | Download cache |
 | `ANKI_MCP_REFRESH_INTERVAL_SECONDS` | `--refresh-interval` | `3600` | Check for a new dataset revision: picks up the daily updates of a branch (the default `v2`) and deletes cached revisions older than the replaced one; a tag or SHA never changes; `0` disables |
+| `ANKI_MCP_WARM_UP` | | `true` | Load the latest snapshot in the background at start; `false` loads it on the first request |
 | `ANKI_MCP_SQL_ENABLED` / `_SQL_MAX_ROWS` / `_SQL_TIMEOUT_SECONDS` | `--no-sql` | `true` / `200` / `10` | `query_sql` limits |
 | `ANKI_MCP_MAINTENANCE_ACTIVE_DAYS` / `_STALE_DAYS` | | `180` / `730` | Maintenance label thresholds |
 | `ANKI_MCP_LOG_LEVEL` | `--log-level` | `INFO` | Logs go to stderr |
 | `ANKI_MCP_COMMIT` | | | The commit the server runs, shown in `/healthz`; the Docker image sets it from the build arg `GIT_SHA` |
-| `HF_TOKEN` | | | Optional HuggingFace token for higher download rate limits (on Fly.io, an app secret) |
+| `HF_TOKEN` / `ANKI_MCP_HF_TOKEN` | | | Optional HuggingFace token for higher download rate limits (on Fly.io, an app secret) |
 
 ## Serve a local copy of the dataset
 

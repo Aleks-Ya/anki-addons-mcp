@@ -120,8 +120,8 @@ The dataset version the code is adapted to, and the HuggingFace commit it was ve
    ```bash
    uv run anki-addons-mcp --transport http --port 8000
    ```
-5. [Release a new version](#release-a-new-version) and [deploy](#deploy-to-flyio) it. A MINOR
-   adaptation only improves descriptions, so it can wait for the next release.
+5. [Release a new version](#release-a-new-version) and [deploy](#deploy-to-flyio) it (`/deploy staging`, then
+   `/deploy production`). A MINOR adaptation only improves descriptions, so it can wait for the next release.
 
 Steps 1–4 are automated by the skill `/update-dataset`. Its scripts compare the adopted commit with the branch head
 (changelog, docs, real Parquet schemas and values), list the dataset columns the server doesn't read yet, check the
@@ -139,7 +139,8 @@ Step 1 is automated by the skill `/push`, steps 2–8 by the skill `/release`.
 1. Push `main` and wait for a green [Unit-tests](#continuous-integration) run and a clean SonarCloud report
 2. Show the next versions: `uv run bump-my-version show-bump`
 3. Switch the dev version to a release and tag it (`0.1.0.dev0` -> `0.1.0`, tag `v0.1.0`):
-   `uv run bump-my-version bump release --tag`
+   `uv run bump-my-version bump --new-version 0.1.0 --tag`. `--new-version` also makes a patch release below the
+   dev version, e.g. `0.17.0.dev0` -> `0.16.1`.
 4. Switch the release to the next dev version (`0.1.0` -> `0.2.0.dev0`): `uv run bump-my-version bump minor`
 5. Push the branch and tags: `git push origin HEAD --tags`
 6. Create a GitHub release from the tag: `gh release create v0.1.0 --title v0.1.0 --generate-notes`

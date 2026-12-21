@@ -129,7 +129,7 @@ Ports and adapters, so the storage can be replaced without touching the MCP laye
 
 ```
 interface/mcp   MCPServer tools, resources, prompts, usage logging middleware   (knows MCP, not storage)
-application     catalog, compatibility, maintenance, history, similarity, stats services
+application     catalog, compatibility, maintenance, forks, history, similarity, snapshots, stats, tags services
 domain          pydantic models, AddonQuery, AddonRepository port, optional SqlQueryable/Refreshable
 adapters        hf_parquet (DuckDB over the published Parquet files), memory (tests)
 bootstrap       settings -> repository -> services -> server -> transport
