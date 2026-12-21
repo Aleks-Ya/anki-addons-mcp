@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Aleks-Ya/anki-addons-mcp",
+  "title": "Anki Addons",
+  "description": "Search the AnkiWeb addon catalog: compatibility, maintenance, forks and history of Anki addons.",
+  "version": "0.17.0.dev0",
+  "repository": {
+    "url": "https://github.com/Aleks-Ya/anki-addons-mcp",
+    "source": "github",
+    "id": "1413061091"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "anki-addons-mcp",
+      "version": "0.17.0.dev0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "HF_TOKEN",
+          "description": "Optional HuggingFace token for higher dataset download rate limits",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.anki-addons-catalog.com/mcp"
+    }
+  ]
+}

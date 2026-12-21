@@ -144,8 +144,10 @@ Step 1 is automated by the skill `/push`, steps 2–8 by the skill `/release`.
 4. Switch the release to the next dev version (`0.1.0` -> `0.2.0.dev0`): `uv run bump-my-version bump minor`
 5. Push the branch and tags: `git push origin HEAD --tags`
 6. Create a GitHub release from the tag: `gh release create v0.1.0 --title v0.1.0 --generate-notes`
-7. Wait for the publish workflow: https://github.com/Aleks-Ya/anki-addons-mcp/actions
-8. Verify the release: `uvx --refresh anki-addons-mcp@0.1.0 --version`
+7. Wait for the publish workflow (PyPI, then the [MCP Registry](#publish-to-the-mcp-registry)):
+   https://github.com/Aleks-Ya/anki-addons-mcp/actions
+8. Verify the release: `uvx --refresh anki-addons-mcp@0.1.0 --version`, and that the registry lists `0.1.0` as the
+   latest version (see [Publish to the MCP Registry](#publish-to-the-mcp-registry))
 
 ## Publish to PyPI
 PyPI package: https://pypi.org/project/anki-addons-mcp
@@ -167,6 +169,39 @@ uv publish                              # requires a PyPI API token (UV_PUBLISH_
 
 A version can be uploaded to PyPI only once. To try an upload first, publish to TestPyPI (a separate
 account and token): `uv publish --publish-url https://test.pypi.org/legacy/`.
+
+## Publish to the MCP Registry
+Registry entry: `io.github.Aleks-Ya/anki-addons-mcp` on the [MCP Registry](https://registry.modelcontextprotocol.io)
+(in preview, so breaking changes or data resets may happen). It lists the PyPI package (run with `uvx`, STDIO) and
+the hosted server (`https://mcp.anki-addons-catalog.com/mcp`, Streamable HTTP). The registry stores only metadata:
+`server.json` in the repository root ([format](https://modelcontextprotocol.io/registry/quickstart)).
+
+Publishing is automated: after the PyPI upload, the job `mcp-registry` of `.github/workflows/publish.yml` checks
+that both versions in `server.json` equal the tag, waits until the version is on PyPI, downloads `mcp-publisher`
+(pinned in `MCP_PUBLISHER_VERSION`, verified with cosign), logs in with GitHub OIDC and publishes `server.json`. No
+secrets are needed: OIDC proves the `io.github.Aleks-Ya` namespace. If the job fails, fix the cause and re-run
+only that job; the PyPI upload is not repeated.
+
+- **Ownership:** the registry accepts the PyPI package only if its description contains the line
+  `<!-- mcp-name: io.github.Aleks-Ya/anki-addons-mcp -->`, which is at the top of `README.md`. Keep it there.
+- **Versions:** bump-my-version updates both versions in `server.json` (`.bumpversion.toml`), so they always equal
+  `__version__`. A published version and its metadata can never change, and the name can't be changed at all. To
+  change only the metadata (e.g. the description), publish a prerelease of the same package version, e.g.
+  `0.17.0-1` with the package version `0.17.0`; note that it sorts before `0.17.0`.
+- **Limits:** `description` is at most 100 characters, `title` at most 100.
+- **Check:** `curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.Aleks-Ya/anki-addons-mcp"`
+  shows the versions; `_meta."io.modelcontextprotocol.registry/official".isLatest` marks the latest one.
+
+Manual publish (fallback), with [mcp-publisher](https://github.com/modelcontextprotocol/registry/releases) and a
+`server.json` of a version already on PyPI:
+```bash
+mcp-publisher validate                  # checks server.json
+mcp-publisher login github              # device flow in the browser
+mcp-publisher publish
+```
+
+Take a version down (it stays stored and can be set `active` again):
+`mcp-publisher status --status deleted --message "<reason>" io.github.Aleks-Ya/anki-addons-mcp <version>`.
 
 ## Continuous integration
 `.github/workflows/unit-tests.yml` runs on every push and pull request to `main`: TruffleHog secret scan,

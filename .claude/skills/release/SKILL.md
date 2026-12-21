@@ -1,6 +1,6 @@
 ---
 name: release
-description: Bump the version and release it — suggest the next major/minor/patch version and bump to the chosen one (tagging the release and moving to the next .dev0), push the release tag, create a GitHub release with auto-generated notes, wait for the PyPI publish workflow, and verify the released version with uvx. Use when the user says "release", "/release", or asks to bump the version or create/publish the GitHub release.
+description: Bump the version and release it — suggest the next major/minor/patch version and bump to the chosen one (tagging the release and moving to the next .dev0), push the release tag, create a GitHub release with auto-generated notes, wait for the publish workflow (PyPI, then the MCP Registry), and verify the released version with uvx and in the registry. Use when the user says "release", "/release", or asks to bump the version or create/publish the GitHub release.
 allowed-tools: Bash(git *) Bash(gh *) Bash(uv *) Bash(uvx *) Bash(curl *) Bash(python3 *) Bash(grep *)
 disable-model-invocation: true
 ---
@@ -12,8 +12,8 @@ publish, verify). It is the natural follow-on to `/push` (README step 1), which 
 pushed with green CI and a clean SonarCloud report.
 
 Suggest the next major/minor/patch version and bump to the one the user picks, push the release tag,
-create the GitHub release (which triggers PyPI publishing), watch the publish workflow to green, and
-verify the released version is live. Work through the steps in order; stop and report if a step can't be
+create the GitHub release (which triggers publishing to PyPI and the MCP Registry), watch the publish workflow
+to green, and verify the released version is live. Work through the steps in order; stop and report if a step can't be
 completed.
 
 ## 1. Preconditions
@@ -111,14 +111,14 @@ gh release create <tag> --title <tag> --generate-notes
 ```
 
 `--generate-notes` auto-builds the release notes from merged PRs/commits since the previous release.
-Print the resulting release URL. Creating (publishing) the release is what triggers the PyPI publish
-workflow.
+Print the resulting release URL. Creating (publishing) the release is what triggers the publish workflow.
 
-## 5. Wait for the PyPI publish workflow
+## 5. Wait for the publish workflow
 
-The published release triggers the **Publish to PyPI** workflow (`.github/workflows/publish.yml`), which
-builds the distributions and publishes to PyPI via Trusted Publishing. Find the run and watch it to
-completion:
+The published release triggers the **Publish to PyPI and the MCP Registry** workflow
+(`.github/workflows/publish.yml`). Its job `publish` builds the distributions and publishes to PyPI via Trusted
+Publishing; then its job `mcp-registry` publishes `server.json` to the MCP Registry via GitHub OIDC
+(docs/maintaining.md → "Publish to the MCP Registry"). Find the run and watch it to completion:
 
 ```bash
 gh run list --workflow publish.yml --limit 5
@@ -136,6 +136,10 @@ gh run view <run-id> --log-failed
 Report the real cause clearly (build/`twine check` failure, OIDC/Trusted-Publisher misconfig, etc.). **Do
 not retry blindly** — republishing the same version to PyPI will fail, so the fix usually involves the
 user (e.g. correcting the publisher config), not re-running the job.
+
+If only the job `mcp-registry` failed, the package is on PyPI: continue with step 6 and report the registry
+failure (e.g. `server.json` versions differ from the tag, missing `mcp-name` marker, OIDC login). Once the cause is
+fixed, the user can re-run only that job (`gh run rerun <run-id> --failed`); never do it on your own initiative.
 
 ## 6. Verify the published version
 
@@ -220,8 +224,33 @@ This step is **informational — never fail the release on it.** If the reported
 (`uvx -p <PYMIN> anki-addons-mcp --version`, or pin `anki-addons-mcp@<version>`). A `requires-python`
 bump makes this expected, not a defect — but it must be surfaced, not discovered later.
 
+### 6d. Check the MCP Registry
+
+If the job `mcp-registry` succeeded, confirm the registry lists `<version>` as the latest one. Retry every 15 s for
+up to ~2 min, as a single `python3` command:
+
+```bash
+python3 -c '
+import json, sys, time, urllib.request
+version = sys.argv[1]
+url = "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.Aleks-Ya/anki-addons-mcp"
+for attempt in range(1, 9):
+    servers = json.load(urllib.request.urlopen(url))["servers"]
+    latest = [s["server"]["version"] for s in servers
+              if s["_meta"]["io.modelcontextprotocol.registry/official"].get("isLatest")]
+    print(time.strftime("%H:%M:%S"), f"attempt {attempt}: latest {latest}", flush=True)
+    if version in latest:
+        break
+    time.sleep(15)
+else:
+    sys.exit(f"FAILED: the registry does not list {version} as latest")
+' "<version>"
+```
+
+If it fails, report it with the last output; the PyPI release stands.
+
 ## Done
 
 Report the final state: the version bump (old dev → release → next dev), the pushed tag, the release URL, the publish-workflow result, the verified pinned
-`uvx` version, and what the bare `uvx anki-addons-mcp --version` resolves to (with the cause if it is not
+`uvx` version, the version the MCP Registry lists as latest, and what the bare `uvx anki-addons-mcp --version` resolves to (with the cause if it is not
 the new release) — or the first step that failed and why.

@@ -1,5 +1,7 @@
 # Anki Addons MCP
 
+<!-- mcp-name: io.github.Aleks-Ya/anki-addons-mcp -->
+
 An [MCP](https://modelcontextprotocol.io) server that gives LLM clients read-only access to the
 [Anki Addons dataset](https://huggingface.co/datasets/Ya-Alex/anki-addons): every addon in the AnkiWeb
 catalog, enriched with GitHub, Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a daily latest one.
@@ -65,7 +67,7 @@ AI summaries and tags in the dataset are LLM-generated; the server labels them a
 - [Dataset notes](docs/dataset-notes.md): AI-generated fields, gaps, data missing in older snapshots
 - [Configuration](docs/configuration.md): environment variables, CLI flags, serving a local dataset copy
 - [Developer guide](docs/development.md): running from sources, debugging, tests, architecture
-- [Maintainer guide](docs/maintaining.md): deploying to Fly.io, releasing, PyPI, CI
+- [Maintainer guide](docs/maintaining.md): deploying to Fly.io, releasing, PyPI, MCP Registry, CI
 
 ## Links
 
