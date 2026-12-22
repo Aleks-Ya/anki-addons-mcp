@@ -29,6 +29,7 @@ from anki_addons_mcp.adapters.hf_parquet.sql import (
     packages_select,
     reviews_select,
     schema_description,
+    sql_overview,
     tags_select,
     validate_readonly_select,
 )
@@ -36,16 +37,22 @@ from anki_addons_mcp.domain.compatibility import require_point
 from anki_addons_mcp.domain.errors import DataSourceUnavailable, InvalidQuery, SnapshotNotFound
 from anki_addons_mcp.domain.models import (
     NONE_GROUP,
+    STATUS_LABELS,
     AddonCard,
     AddonDetails,
+    AddonGroup,
     AddonHistoryPoint,
     AddonPackage,
     AddonReview,
     AddonReviews,
     Aggregation,
     AnkiRelease,
+    AuthorInfo,
     AuthorSummary,
+    GroupedAddons,
+    GroupExample,
     GroupField,
+    GroupMetric,
     Page,
     SnapshotInfo,
     SqlResult,
@@ -53,7 +60,7 @@ from anki_addons_mcp.domain.models import (
     TextKind,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, GroupQuery, ReviewQuery, SortField
 
 log = logging.getLogger(__name__)
 
@@ -91,11 +98,48 @@ _AUTHOR_SORT = {
     AuthorSort.RECENTLY_UPDATED: "last_update",
 }
 
+# The author summary of every author of a snapshot ({rel}); mirrors domain.authors.author_infos.
+_AUTHOR_INFO = """
+WITH a AS (SELECT * FROM {rel} WHERE author_id IS NOT NULL),
+spelling AS (
+  SELECT author_id, lower(github_user) AS owner, github_user AS spelling, count(*) AS n FROM a
+  WHERE coalesce(github_user, '') <> '' AND coalesce(github_repo_sharing, '') <> 'cross_author' GROUP BY ALL),
+owner AS (
+  SELECT author_id, owner, sum(n) AS total, first(spelling ORDER BY n DESC, spelling) AS spelling FROM spelling
+  GROUP BY author_id, owner),
+owners AS (
+  SELECT author_id, list(spelling ORDER BY total DESC, spelling)[1:3] AS github_users FROM owner GROUP BY author_id),
+agg AS (
+  SELECT author_id, count(*) AS addon_count, sum(coalesce(likes, 0)) AS likes,
+         max(NULLIF(update_date, '')) AS last_update, first(title ORDER BY coalesce(likes, 0) DESC, id) AS best_title
+  FROM a GROUP BY author_id)
+SELECT agg.author_id, coalesce(owners.github_users, []) AS github_users,
+       CASE WHEN len(owners.github_users) > 0 THEN array_to_string(owners.github_users, ', ')
+            ELSE 'author of ' || coalesce(best_title, '') END AS name,
+       addon_count, likes, last_update
+FROM agg LEFT JOIN owners USING (author_id)
+"""
+
+# One key per GitHub repo: addons sharing a repo list each other in github_shared_with.
+_REPO_KEY = "CASE WHEN has_github THEN least(id, coalesce(list_min(github_shared_with), id)) END"
+
+_GROUP_METRIC = {
+    GroupMetric.ADDONS: "addon_count",
+    GroupMetric.LIKES: "likes",
+    GroupMetric.STARS: "stars",
+    GroupMetric.RATING: _APPROVAL,
+    GroupMetric.RECENTLY_UPDATED: "last_update",
+}
+
 # Every language of the GitHub repo or the newest package, each once; mirrors AddonDetails.languages.
 _LANGUAGES = ("list_distinct(list_filter("
               "list_transform(coalesce(github_language_bytes, []), lambda x: x.name) || [github_primary_language] "
               "|| list_transform(coalesce(package.language_bytes, []), lambda x: x.name), "
               "lambda x: coalesce(x, '') <> ''))")
+
+# The author summary columns joined to an addon row from {ai}.
+_AUTHOR_COLUMNS = ("ai.name AS author_name, ai.github_users AS author_github_users, ai.likes AS author_likes, "
+                   "ai.last_update AS author_last_update, ai.addon_count AS author_addon_count")
 
 _SCALAR_GROUPS = {
     GroupField.LICENSE: "license",
@@ -106,6 +150,12 @@ _SCALAR_GROUPS = {
     GroupField.ANKI_VERSION: "anki_version",
     GroupField.ANKI_VERSION_KIND: "anki_version_kind",
     GroupField.UPDATE_YEAR: "left(update_date, 4)",
+    GroupField.AUTHOR: "CAST(author_id AS VARCHAR)",
+    GroupField.GITHUB_OWNER: "lower(github_user)",
+    GroupField.FORK_STATUS: ("CASE WHEN forked_from IS NOT NULL THEN 'fork' WHEN len(forks) > 0 THEN 'has_forks' "
+                             "ELSE 'standalone' END"),
+    GroupField.COPY_STATUS: ("CASE WHEN duplicate_of IS NOT NULL THEN 'copy' WHEN len(duplicates) > 0 THEN "
+                             "'has_copies' ELSE 'unique' END"),
 }
 
 _LIST_GROUPS = {
@@ -302,6 +352,9 @@ class _State:
 
         return self._table("authors", snapshot, select)
 
+    def author_info_table(self, snapshot: date | None) -> str:
+        return self._table("author_info", snapshot, lambda d: _AUTHOR_INFO.replace("{rel}", self.relation(d)))
+
     def review_table(self, snapshot: date | None) -> str:
         return self._table("reviews", snapshot, lambda d: reviews_select(str(self.source.reviews_file(d))))
 
@@ -368,6 +421,8 @@ class DuckDbAddonRepository(AddonRepository):
     def _select(self, sql: str, params: list[Any], snapshot: date | None) -> list[dict[str, Any]]:
         state = self._current()
         relation = state.relation(snapshot)
+        if "{ai}" in sql:
+            sql = sql.replace("{ai}", state.author_info_table(snapshot))
         cursor = state.cursor()
         try:
             cursor.execute(sql.replace("{rel}", relation).replace("{fts}", f"fts_main_{relation}"), params)
@@ -382,8 +437,9 @@ class DuckDbAddonRepository(AddonRepository):
     def get_addons(self, addon_ids: list[int], snapshot: date | None = None) -> list[AddonDetails]:
         if not addon_ids:
             return []
-        rows = self._select(f"SELECT {', '.join(_DETAIL_COLUMNS)} FROM {{rel}} WHERE list_contains(?, id)",
-                            [list(addon_ids)], snapshot)
+        columns = ", ".join(f"r.{c}" for c in _DETAIL_COLUMNS if c != "author_addon_count")
+        rows = self._select(f"SELECT {columns}, {_AUTHOR_COLUMNS} FROM {{rel}} r LEFT JOIN {{ai}} ai "
+                            "ON ai.author_id = r.author_id WHERE list_contains(?, r.id)", [list(addon_ids)], snapshot)
         by_id = {row["id"]: row_to_details(row) for row in rows}
         return [by_id[i] for i in dict.fromkeys(addon_ids) if i in by_id]
 
@@ -396,7 +452,7 @@ class DuckDbAddonRepository(AddonRepository):
         if query.has_text():
             text = (query.text or "").strip()
             if relation in state.fts:
-                score_expr = "{fts}.match_bm25(id, ?)"
+                score_expr = "{fts}.match_bm25(r.id, ?)"
                 score_params = [text]
             else:
                 terms = [t for t in text.lower().split() if t]
@@ -406,7 +462,8 @@ class DuckDbAddonRepository(AddonRepository):
             clauses.append("score IS NOT NULL")
         where = " AND ".join(clauses) or "true"
         order = (f"{_SORT_EXPR[query.effective_sort()]} {'DESC' if query.descending else 'ASC'} NULLS LAST, id")
-        base = (f"WITH base AS (SELECT *, {score_expr} AS score FROM {{rel}}) "
+        base = (f"WITH base AS (SELECT r.*, ai.name AS author_name, {score_expr} AS score FROM {{rel}} r "
+                "LEFT JOIN {ai} ai ON ai.author_id = r.author_id) "
                 f"SELECT {', '.join(CARD_COLUMNS)}, score FROM base WHERE {where} ORDER BY {order}")
         all_params = score_params + params
         total_rows = self._select(f"SELECT count(*) AS n FROM ({base})", all_params, snapshot)
@@ -531,20 +588,98 @@ class DuckDbAddonRepository(AddonRepository):
     def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
         state = self._current()
         table = state.author_table(snapshot)
-        columns = ", ".join(name for name, _, _ in AUTHOR_COLUMNS)
+        info = state.author_info_table(snapshot)
+        columns = ", ".join(f"t.{name}" for name, _, _ in AUTHOR_COLUMNS)
         cursor = state.cursor()
         try:
-            cursor.execute(f"SELECT {columns} FROM {table} ORDER BY {_AUTHOR_SORT[sort]} DESC NULLS LAST, author_id "
-                           "LIMIT ?", [limit])
+            cursor.execute(f"SELECT * FROM (SELECT {columns}, t.author_id AS id, i.name, i.github_users FROM {table} t "
+                           f"LEFT JOIN {info} i ON i.author_id = t.author_id) "
+                           f"ORDER BY {_AUTHOR_SORT[sort]} DESC NULLS LAST, author_id LIMIT ?", [limit])
             return [AuthorSummary.model_validate(row) for row in _dicts(cursor)]
         finally:
             cursor.close()
 
+    def get_author(self, author_id: int, snapshot: date | None = None) -> AuthorInfo | None:
+        rows = self._select("SELECT author_id AS id, name, github_users, addon_count, likes, last_update FROM {ai} "
+                            "WHERE author_id = ?", [author_id], snapshot)
+        return AuthorInfo.model_validate(rows[0]) if rows else None
+
+    def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
+        resolved = snapshot or self._current().source.latest_date()
+        clauses, params = _filters_sql(query.filters)
+        where = " AND ".join(clauses) or "true"
+        values = (f"[CAST({_SCALAR_GROUPS[query.by]} AS VARCHAR)]" if query.by in _SCALAR_GROUPS
+                  else _LIST_GROUPS[query.by])
+        keys = f"coalesce(list_filter(list_distinct({values}), lambda x: coalesce(x, '') <> ''), [])"
+        none_key = "[NULL::VARCHAR]" if query.include_none else "[]::VARCHAR[]"
+        # m: matching addons with their group keys; k: one row per addon and key; g: the groups with their numbers.
+        groups_sql = f"""
+WITH m AS (SELECT *, {keys} AS group_keys FROM {{rel}} WHERE {where}),
+k AS (SELECT unnest(CASE WHEN len(group_keys) > 0 THEN group_keys ELSE {none_key} END) AS key, id, title,
+             coalesce(likes, 0) AS likes, coalesce(dislikes, 0) AS dislikes, NULLIF(update_date, '') AS update_date,
+             github_user, coalesce(github_stars, 0) AS github_stars, {_REPO_KEY} AS repo FROM m),
+repos AS (SELECT key, repo, max(github_stars) AS stars FROM k WHERE repo IS NOT NULL GROUP BY ALL),
+g AS (SELECT key, count(*) AS addon_count, sum(likes) AS likes, sum(dislikes) AS dislikes,
+             max(update_date) AS last_update, (SELECT coalesce(sum(stars), 0) FROM repos r WHERE r.key IS NOT DISTINCT
+             FROM k.key) AS stars, first(github_user ORDER BY github_user) AS any_user
+      FROM k GROUP BY key)"""
+        totals = self._select(groups_sql + " SELECT (SELECT count(*) FROM m) AS matching, "
+                              "(SELECT count(*) FROM m WHERE len(group_keys) = 0) AS without_value, "
+                              "(SELECT count(*) FROM g) AS total_groups", params, snapshot)[0]
+        order = f"{_GROUP_METRIC[query.metric]} DESC NULLS LAST, key NULLS LAST"
+        rows = self._select(groups_sql + f" SELECT * EXCLUDE (any_user) FROM g ORDER BY {order} "
+                            f"LIMIT {int(query.limit)} OFFSET {int(query.offset)}", params, snapshot)
+        page_keys = [row["key"] for row in rows]
+        examples = self._group_examples(groups_sql, params, page_keys, query, snapshot)
+        labels = self._group_labels(groups_sql, params, page_keys, query.by, snapshot)
+        groups = [AddonGroup(key=row["key"], label=labels.get(row["key"], row["key"] or NONE_GROUP),
+                             addon_count=row["addon_count"], likes=int(row["likes"]), dislikes=int(row["dislikes"]),
+                             stars=int(row["stars"]), last_update=row["last_update"],
+                             examples=examples.get(row["key"], [])) for row in rows]
+        return GroupedAddons(by=query.by, metric=query.metric, snapshot=resolved,
+                             matching_addons=int(totals["matching"]), without_value=int(totals["without_value"]),
+                             total_groups=int(totals["total_groups"]), offset=query.offset, limit=query.limit,
+                             groups=groups)
+
+    def _group_examples(self, groups_sql: str, params: list[Any], page_keys: list[str | None], query: GroupQuery,
+                        snapshot: date | None) -> dict[str | None, list[GroupExample]]:
+        if not query.examples or not page_keys:
+            return {}
+        rows = self._select(
+            groups_sql + f" SELECT key, id, title FROM (SELECT key, id, title, row_number() OVER (PARTITION BY key "
+            f"ORDER BY {_APPROVAL} DESC, id) AS n FROM k WHERE list_contains(?, key) OR (key IS NULL AND ?)) "
+            "WHERE n <= ? ORDER BY key, n",
+            [*params, [k for k in page_keys if k is not None], None in page_keys, query.examples], snapshot)
+        result: dict[str | None, list[GroupExample]] = {}
+        for row in rows:
+            result.setdefault(row["key"], []).append(GroupExample(id=row["id"], title=row["title"] or ""))
+        return result
+
+    def _group_labels(self, groups_sql: str, params: list[Any], page_keys: list[str | None], by: GroupField,
+                      snapshot: date | None) -> dict[str | None, str]:
+        keys = [k for k in page_keys if k is not None]
+        if by in (GroupField.FORK_STATUS, GroupField.COPY_STATUS):
+            return {k: STATUS_LABELS[k] for k in keys}
+        if not keys or by not in (GroupField.AUTHOR, GroupField.GITHUB_OWNER):
+            return {}
+        if by == GroupField.AUTHOR:
+            rows = self._select("SELECT CAST(author_id AS VARCHAR) AS key, name AS label FROM {ai} "
+                                "WHERE list_contains(?, CAST(author_id AS VARCHAR))", [keys], snapshot)
+        else:
+            rows = self._select(
+                groups_sql + " SELECT key, first(github_user ORDER BY n DESC, github_user) AS label FROM "
+                "(SELECT key, github_user, count(*) AS n FROM k WHERE list_contains(?, key) GROUP BY ALL) GROUP BY key",
+                [*params, keys], snapshot)
+        return {row["key"]: row["label"] for row in rows}
+
     def get_documentation(self) -> str:
         return self._current().source.readme() or "Anki addons dataset (no dataset card available)."
 
-    def sql_schema(self) -> str:
-        return schema_description()
+    def sql_overview(self) -> str:
+        return sql_overview()
+
+    def sql_schema(self, tables: list[str] | None = None) -> str:
+        return schema_description(tables)
 
     def execute_readonly(self, sql: str, snapshot: date | None, max_rows: int, timeout_seconds: float) -> SqlResult:
         state = self._current()
@@ -573,6 +708,8 @@ class DuckDbAddonRepository(AddonRepository):
                 rows = cursor.fetchmany(max_rows + 1)
             except duckdb.InterruptException as e:
                 raise InvalidQuery(f"Query exceeded the {timeout_seconds}s time limit") from e
+            except duckdb.BinderException as e:
+                raise InvalidQuery(f"SQL error: {e} (get_sql_schema lists the columns)") from e
             except duckdb.Error as e:
                 raise InvalidQuery(f"SQL error: {e}") from e
             columns = [d[0] for d in cursor.description or []]

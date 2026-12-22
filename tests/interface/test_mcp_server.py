@@ -18,7 +18,7 @@ pytestmark = pytest.mark.anyio
 EXPECTED_TOOLS = {
     "search_addons", "filter_addons", "get_addon", "get_addon_readme", "get_addon_description",
     "check_compatibility", "assess_maintenance", "compare_forks", "find_similar_addons", "list_addons_by_author",
-    "get_addon_history", "diff_snapshots", "get_statistics", "top_addons", "top_authors", "list_snapshots",
+    "get_addon_history", "diff_snapshots", "get_statistics", "top_addons", "top_authors", "group_addons", "list_snapshots",
     "list_tags", "list_anki_versions", "get_addon_reviews", "get_addon_packages",
 }
 EXPECTED_PROMPTS = {
@@ -43,7 +43,7 @@ async def call(client: Client, tool: str, **arguments: Any) -> Any:
 async def test_lists_tools_with_read_only_annotations(client: Client, repository: AddonRepository) -> None:
     tools = (await client.list_tools()).tools
     names = {t.name for t in tools}
-    sql_expected = {"query_sql"} if type(repository).__name__.startswith("DuckDb") else set()
+    sql_expected = {"query_sql", "get_sql_schema"} if type(repository).__name__.startswith("DuckDb") else set()
     assert names == EXPECTED_TOOLS | sql_expected
     for tool in tools:
         assert tool.annotations is not None
@@ -327,12 +327,12 @@ async def test_statistics_top_similar_author(client: Client) -> None:
 
 async def test_top_authors(client: Client) -> None:
     authors = (await call(client, "top_authors", limit=2))["result"]
-    assert [a["author_id"] for a in authors] == [KANJI, OCCLUSION]
+    assert [a["id"] for a in authors] == [KANJI, OCCLUSION]
     assert authors[0]["addon_ids"] == [KANJI, NO_GITHUB, SAME_AUTHOR]
     assert authors[0]["approval"] == 0.9318
     assert authors[0]["last_update"] == "2026-09-20"
     by_recency = (await call(client, "top_authors", metric="recently_updated", limit=1))["result"]
-    assert by_recency[0]["author_id"] == VIBE
+    assert by_recency[0]["id"] == VIBE
     assert (await call(client, "top_authors", snapshot=OLD.isoformat()))["result"] == []
     stats = await call(client, "get_statistics", group_by=["license_source"])
     assert stats["groups"][0]["counts"]["ankiweb_terms"] == 1
@@ -341,6 +341,28 @@ async def test_top_authors(client: Client) -> None:
 async def test_list_addons_by_ankiweb_author(client: Client) -> None:
     author = await call(client, "list_addons_by_author", addon_id=KANJI)
     assert author["total"] == 3
+    assert author["author"] == {"id": KANJI, "name": "Alice", "github_users": ["Alice"], "addon_count": 3,
+                                "likes": 181, "last_update": "2026-09-20"}
+    assert author["items"][0]["author_name"] == "Alice"
+
+
+async def test_group_addons(client: Client) -> None:
+    result = await call(client, "group_addons", by="author", limit=1)
+    alice = result["groups"][0]
+    assert (alice["key"], alice["label"], alice["addon_count"], alice["approval"]) == ("1001", "Alice", 3, 0.9318)
+    assert [e["title"] for e in alice["examples"]] == ["Kanji Helper", "Alice Utilities", "Simple Timer"]
+    assert result["total_groups"] == 6
+    assert result["note"].startswith("Showing groups 1-1 of 6")
+    licenses = await call(client, "group_addons", by="license", updated_after="2026-01-01", has_github=True)
+    assert [(g["key"], g["addon_count"]) for g in licenses["groups"]] == [("MIT", 4), ("GPL-3.0", 1)]
+    bad = await client.call_tool("group_addons", {"by": "license", "tags": ["no-such-tag"]})
+    assert bad.is_error
+
+
+async def test_single_addon_tools_point_to_group_addons(client: Client) -> None:
+    tools = {t.name: t.description or "" for t in (await client.list_tools()).tools}
+    for name in ("get_addon", "list_addons_by_author", "assess_maintenance", "compare_forks", "top_addons"):
+        assert "group_addons" in tools[name], name
 
 
 async def test_list_addons_by_author_needs_a_key(client: Client) -> None:
@@ -406,6 +428,13 @@ async def test_query_sql_when_available(client: Client, repository: AddonReposit
     assert result["rows"] == [[7]]
     rejected = await client.call_tool("query_sql", {"sql_query": "SELECT * FROM read_csv('/etc/passwd')"})
     assert rejected.is_error
+    tools = {t.name: t.description or "" for t in (await client.list_tools()).tools}
+    assert len(tools["query_sql"]) < 3000
+    assert "get_sql_schema" in tools["query_sql"]
+    schema = await client.call_tool("get_sql_schema", {"tables": ["authors"]})
+    assert not schema.is_error
+    assert "shared_item_count" in schema.content[0].text
+    assert "github_stars" not in schema.content[0].text
 
 
 async def test_resources(client: Client) -> None:

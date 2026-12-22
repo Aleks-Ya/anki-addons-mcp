@@ -291,30 +291,60 @@ def packages_select(parquet_path: str) -> str:
     return f"SELECT {columns} FROM read_parquet('{escaped}')"
 
 
-def schema_description() -> str:
-    lines = [f"- {name}: {desc}" for name, _, desc in FLAT_COLUMNS]
-    tag_lines = [f"- {name}: {desc}" for name, desc in TAG_COLUMNS]
-    version_lines = [f"- {name}: {desc}" for name, desc in ANKI_VERSION_COLUMNS]
-    review_lines = [f"- {name}: {desc}" for name, desc in REVIEW_COLUMNS]
-    package_lines = [f"- {name}: {desc}" for name, desc in PACKAGE_COLUMNS]
-    author_lines = [f"- {name}: {kind}, {desc}" for name, kind, desc in AUTHOR_COLUMNS]
-    return (f"Table `{SQL_VIEW}` (one row per addon of the requested snapshot):\n" + "\n".join(lines)
-            + f"\n\nTable `{TAGS_VIEW}` (the tag vocabulary of the snapshot, quote \"group\"):\n"
-            + "\n".join(tag_lines)
-            + f"\n\nTable `{ANKI_VERSIONS_VIEW}` (the stable Anki releases from 2.1.0 on known when the snapshot was "
-            "collected; empty for snapshots collected before the dataset published it):\n"
-            + "\n".join(version_lines)
-            + f"\n\nTable `{REVIEWS_VIEW}` (AnkiWeb user reviews, one row per review; join on "
-            f"{SQL_VIEW}.id = {REVIEWS_VIEW}.addon_id; reviewers are anonymous, and the vote counts can differ "
-            f"slightly from {SQL_VIEW}.likes/dislikes):\n"
-            + "\n".join(review_lines)
-            + f"\n\nTable `{PACKAGES_VIEW}` (the .ankiaddon packages AnkiWeb serves, one row per addon branch; join on "
-            f"{SQL_VIEW}.id = {PACKAGES_VIEW}.addon_id; empty in snapshots before 2026-11-01):\n"
-            + "\n".join(package_lines)
-            + f"\n\nTable `{AUTHORS_VIEW}` (the AnkiWeb authors, one row per {SQL_VIEW}.author_id, most addons first; "
-            f"join on {SQL_VIEW}.author_id = {AUTHORS_VIEW}.author_id; empty in snapshots built without it: before "
-            "2026-11-01, and the monthly snapshots until a monthly release rebuilds them):\n"
-            + "\n".join(author_lines))
+# One line per table: what a row is and how it joins; schema_description adds the columns.
+TABLE_INTROS: dict[str, str] = {
+    SQL_VIEW: "one row per addon of the requested snapshot: AnkiWeb, GitHub, forum, AI, license, author, forks",
+    TAGS_VIEW: "the AI tag vocabulary of the snapshot (name, \"group\", description); quote \"group\"",
+    ANKI_VERSIONS_VIEW: ("the stable Anki releases from 2.1.0 on known when the snapshot was collected; empty for "
+                         "snapshots collected before the dataset published it"),
+    REVIEWS_VIEW: (f"AnkiWeb user reviews, one row per review; join on {SQL_VIEW}.id = {REVIEWS_VIEW}.addon_id; "
+                   f"reviewers are anonymous, and the vote counts can differ slightly from {SQL_VIEW}.likes/dislikes"),
+    PACKAGES_VIEW: (f"the .ankiaddon packages AnkiWeb serves, one row per addon branch; join on {SQL_VIEW}.id = "
+                    f"{PACKAGES_VIEW}.addon_id; empty in snapshots before 2026-11-01"),
+    AUTHORS_VIEW: (f"the AnkiWeb authors, one row per {SQL_VIEW}.author_id, most addons first; join on "
+                   f"{SQL_VIEW}.author_id = {AUTHORS_VIEW}.author_id; empty in snapshots built without it: before "
+                   "2026-11-01, and the monthly snapshots until a monthly release rebuilds them"),
+}
+SQL_TABLES = list(TABLE_INTROS)
+SQL_EXAMPLES = [
+    ("Authors with the most addons, with their GitHub owners",
+     ("SELECT author_id, count(*) AS addons, sum(likes) AS likes, list(DISTINCT github_user) FILTER "
+     "(github_user IS NOT NULL) AS github_users FROM addons WHERE author_id IS NOT NULL GROUP BY author_id "
+     "ORDER BY addons DESC LIMIT 10")),
+    ("Licenses of the addons updated since 2026",
+     ("SELECT license, license_source, count(*) AS n FROM addons WHERE update_date >= '2026-01-01' "
+     "GROUP BY ALL ORDER BY n DESC")),
+    ("AI tags with their group, most used first",
+     ("SELECT x.tag, t.\"group\", count(*) AS n FROM (SELECT unnest(ai_tags) AS tag FROM addons) x "
+     "JOIN tags t ON t.name = x.tag GROUP BY ALL ORDER BY n DESC LIMIT 20")),
+]
+
+
+def _column_lines(table: str) -> list[str]:
+    columns: dict[str, list[str]] = {
+        SQL_VIEW: [f"- {name}: {desc}" for name, _, desc in FLAT_COLUMNS],
+        TAGS_VIEW: [f"- {name}: {desc}" for name, desc in TAG_COLUMNS],
+        ANKI_VERSIONS_VIEW: [f"- {name}: {desc}" for name, desc in ANKI_VERSION_COLUMNS],
+        REVIEWS_VIEW: [f"- {name}: {desc}" for name, desc in REVIEW_COLUMNS],
+        PACKAGES_VIEW: [f"- {name}: {desc}" for name, desc in PACKAGE_COLUMNS],
+        AUTHORS_VIEW: [f"- {name}: {kind}, {desc}" for name, kind, desc in AUTHOR_COLUMNS],
+    }
+    return columns[table]
+
+
+def schema_description(tables: list[str] | None = None) -> str:
+    """The columns of the given tables (all when None), each table with its intro."""
+    unknown = sorted(set(tables or []) - set(SQL_TABLES))
+    if unknown:
+        raise InvalidQuery(f"Unknown table(s) {', '.join(unknown)}; the tables are {', '.join(SQL_TABLES)}")
+    chosen = [t for t in SQL_TABLES if tables is None or t in tables]
+    return "\n\n".join(f"Table `{t}` ({TABLE_INTROS[t]}):\n" + "\n".join(_column_lines(t)) for t in chosen)
+
+
+def sql_overview() -> str:
+    tables = "\n".join(f"- `{t}`: {intro}" for t, intro in TABLE_INTROS.items())
+    examples = "\n".join(f"- {title}:\n  {sql}" for title, sql in SQL_EXAMPLES)
+    return f"Tables:\n{tables}\n\nExamples:\n{examples}"
 
 
 def _walk(node: Any, ctes: set[str], tables: list[tuple[str, str, str]]) -> None:

@@ -4,12 +4,15 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
+from anki_addons_mcp.domain.authors import author_infos
 from anki_addons_mcp.domain.compatibility import is_compatible, require_point
 from anki_addons_mcp.domain.errors import SnapshotNotFound
 from anki_addons_mcp.domain.models import (
     NONE_GROUP,
+    STATUS_LABELS,
     AddonCard,
     AddonDetails,
+    AddonGroup,
     AddonHistoryPoint,
     AddonPackage,
     AddonReview,
@@ -17,18 +20,24 @@ from anki_addons_mcp.domain.models import (
     Aggregation,
     AnkiRelease,
     AnkiWebInfo,
+    AuthorInfo,
     AuthorSummary,
     GithubInfo,
+    GroupedAddons,
+    GroupExample,
     GroupField,
+    GroupMetric,
     Page,
     ReviewVote,
     SnapshotInfo,
     Tag,
     TextKind,
     approval_score,
+    copy_status,
+    fork_status,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, GroupQuery, ReviewQuery, SortField
 
 _WORD = re.compile(r"\w+")
 
@@ -179,6 +188,40 @@ _GROUP_VALUES: dict[GroupField, Callable[[AddonDetails], list[str | None]]] = {
     GroupField.AI_TOOLING_MARKER:
         lambda d: list(d.github.ai_tooling_markers) if d.github and d.github.ai_tooling_markers else [None],
     GroupField.AI_TAG: lambda d: list(d.ai.tags) if d.ai and d.ai.tags else [None],
+    GroupField.AUTHOR: lambda d: [str(d.author.id) if d.author else None],
+    GroupField.GITHUB_OWNER: lambda d: [d.github.user.lower() if d.github and d.github.user else None],
+    GroupField.FORK_STATUS: lambda d: [fork_status(d.forked_from is not None, bool(d.forks))],
+    GroupField.COPY_STATUS: lambda d: [copy_status(d.duplicate_of is not None, bool(d.duplicates))],
+}
+
+
+def _repo_key(d: AddonDetails) -> int | None:
+    """One key per GitHub repo: addons sharing a repo list each other in shared_with."""
+    if d.github is None:
+        return None
+    return min([d.id, *d.github.shared_with])
+
+
+def _group_stars(addons: list[AddonDetails]) -> int:
+    stars: dict[int, int] = {}
+    for d in addons:
+        key = _repo_key(d)
+        if key is not None and d.github is not None:
+            stars[key] = max(stars.get(key, 0), d.github.stars or 0)
+    return sum(stars.values())
+
+
+def _owner_spelling(addons: list[AddonDetails]) -> str:
+    spellings = Counter(d.github.user for d in addons if d.github and d.github.user)
+    return min(spellings, key=lambda s: (-spellings[s], s))
+
+
+_GROUP_METRIC: dict[GroupMetric, Callable[[AddonGroup], Any]] = {
+    GroupMetric.ADDONS: lambda g: g.addon_count,
+    GroupMetric.LIKES: lambda g: g.likes,
+    GroupMetric.STARS: lambda g: g.stars,
+    GroupMetric.RATING: lambda g: approval_score(g.likes, g.dislikes),
+    GroupMetric.RECENTLY_UPDATED: lambda g: g.last_update,
 }
 
 _AUTHOR_SORT: dict[AuthorSort, Callable[[AuthorSummary], Any]] = {
@@ -199,7 +242,9 @@ class InMemoryAddonRepository(AddonRepository):
                  authors: dict[date, list[AuthorSummary]] | None = None):
         if not snapshots:
             raise ValueError("At least one snapshot is required")
-        self._snapshots = {d: {a.id: a for a in addons} for d, addons in snapshots.items()}
+        self._authors_info = {d: author_infos(addons) for d, addons in snapshots.items()}
+        self._snapshots = {d: {a.id: self._with_author(a, self._authors_info[d]) for a in addons}
+                           for d, addons in snapshots.items()}
         self._latest = max(snapshots)
         self._infos = infos or {}
         self._documentation = documentation
@@ -208,6 +253,12 @@ class InMemoryAddonRepository(AddonRepository):
         self._reviews = reviews or {}
         self._packages = packages or {}
         self._authors = authors or {}
+
+    @staticmethod
+    def _with_author(details: AddonDetails, infos: dict[int, AuthorInfo]) -> AddonDetails:
+        if details.author is None:
+            return details
+        return details.model_copy(update={"author": infos[details.author.id]})
 
     def _data(self, snapshot: date | None) -> dict[int, AddonDetails]:
         key = snapshot or self._latest
@@ -328,11 +379,59 @@ class InMemoryAddonRepository(AddonRepository):
         self._data(key)
         return sorted(self._anki_versions.get(key, []), key=lambda r: -r.point_version)
 
+    def get_author(self, author_id: int, snapshot: date | None = None) -> AuthorInfo | None:
+        key = snapshot or self._latest
+        self._data(key)
+        return self._authors_info[key].get(author_id)
+
+    def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
+        key = snapshot or self._latest
+        matching = sorted((d for d in self._data(key).values() if _matches(d, query.filters)), key=lambda d: d.id)
+        members: dict[str | None, list[AddonDetails]] = {}
+        without_value = 0
+        for details in matching:
+            values: list[str | None] = [v for v in dict.fromkeys(_GROUP_VALUES[query.by](details)) if v]
+            if not values:
+                without_value += 1
+                values = [None] if query.include_none else []
+            for value in values:
+                members.setdefault(value, []).append(details)
+        groups = [self._group(query, value, addons, key) for value, addons in members.items()]
+        groups.sort(key=lambda g: (g.key is None, g.key or ""))
+        metric = _GROUP_METRIC[query.metric]
+        known = sorted((g for g in groups if metric(g) is not None), key=metric, reverse=True)
+        ordered = known + [g for g in groups if metric(g) is None]
+        return GroupedAddons(by=query.by, metric=query.metric, snapshot=key, matching_addons=len(matching),
+                             without_value=without_value, total_groups=len(ordered), offset=query.offset,
+                             limit=query.limit, groups=ordered[query.offset:query.offset + query.limit])
+
+    def _group(self, query: GroupQuery, value: str | None, addons: list[AddonDetails], snapshot: date) -> AddonGroup:
+        best = sorted(addons, key=lambda d: (-approval_score(d.anki_web.likes, d.anki_web.dislikes), d.id))
+        updates = [d.anki_web.update_date for d in addons if d.anki_web.update_date]
+        return AddonGroup(
+            key=value, label=self._label(query.by, value, addons, snapshot), addon_count=len(addons),
+            likes=sum(d.anki_web.likes for d in addons), dislikes=sum(d.anki_web.dislikes for d in addons),
+            stars=_group_stars(addons), last_update=max(updates, default=None),
+            examples=[GroupExample(id=d.id, title=d.anki_web.title) for d in best[:query.examples]])
+
+    def _label(self, by: GroupField, value: str | None, addons: list[AddonDetails], snapshot: date) -> str:
+        if value is None:
+            return NONE_GROUP
+        if by == GroupField.AUTHOR:
+            info = self._authors_info[snapshot].get(int(value))
+            return info.name if info and info.name else value
+        if by == GroupField.GITHUB_OWNER:
+            return _owner_spelling(addons)
+        return STATUS_LABELS.get(value, value) if by in (GroupField.FORK_STATUS, GroupField.COPY_STATUS) else value
+
     def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
         key = snapshot or self._latest
         self._data(key)
         metric = _AUTHOR_SORT[sort]
-        by_id = sorted(self._authors.get(key, []), key=lambda a: a.author_id)
+        infos = self._authors_info[key]
+        summaries = [a.model_copy(update={"name": infos[a.id].name, "github_users": infos[a.id].github_users})
+                     if a.id in infos else a for a in self._authors.get(key, [])]
+        by_id = sorted(summaries, key=lambda a: a.id)
         known = sorted((a for a in by_id if metric(a) is not None), key=metric, reverse=True)
         return (known + [a for a in by_id if metric(a) is None])[:limit]
 

@@ -12,8 +12,8 @@ from anki_addons_mcp.application.similarity import SimilarAddon
 from anki_addons_mcp.application.snapshots import parse_snapshot
 from anki_addons_mcp.domain.compatibility import Support
 from anki_addons_mcp.domain.errors import AddonNotFound, InvalidQuery, SnapshotNotFound
-from anki_addons_mcp.domain.models import GroupField, TextKind, VersionKind, approval_score
-from anki_addons_mcp.domain.query import AddonFilters, AuthorSort, ReviewQuery
+from anki_addons_mcp.domain.models import GroupField, GroupMetric, TextKind, VersionKind, approval_score
+from anki_addons_mcp.domain.query import AddonFilters, AuthorSort, GroupQuery, ReviewQuery
 from tests.fixtures.dataset import (
     ALICE_ADDONS,
     HEATMAP,
@@ -403,11 +403,33 @@ def test_unknown_tag_is_rejected(services: Services) -> None:
 
 
 def test_top_authors(services: Services) -> None:
-    assert [a.author_id for a in services.catalog.top_authors(limit=2)] == [KANJI, OCCLUSION]
-    assert services.catalog.top_authors(AuthorSort.LIKES, 1)[0].author_id == OCCLUSION
+    assert [a.id for a in services.catalog.top_authors(limit=2)] == [KANJI, OCCLUSION]
+    assert services.catalog.top_authors(AuthorSort.LIKES, 1)[0].id == OCCLUSION
     assert services.catalog.top_authors(snapshot=OLD) == []
     with pytest.raises(InvalidQuery):
         services.catalog.top_authors(limit=0)
+
+
+def test_group_note(services: Services) -> None:
+    partial = services.catalog.group(GroupQuery(by=GroupField.AUTHOR, limit=2, offset=1))
+    assert partial.note == "Showing groups 2-3 of 6, ranked by addons; use offset or limit for more."
+    assert services.catalog.group(GroupQuery(by=GroupField.AUTHOR)).note is None
+    beyond = services.catalog.group(GroupQuery(by=GroupField.LICENSE, metric=GroupMetric.LIKES, offset=10))
+    assert beyond.note == "Showing no groups of 3, ranked by likes; use offset or limit for more."
+
+
+def test_group_validates_tags(services: Services) -> None:
+    with pytest.raises(InvalidQuery):
+        services.catalog.group(GroupQuery(by=GroupField.LICENSE, filters=AddonFilters(tags=["no-such-tag"])))
+    by_tag = services.catalog.group(GroupQuery(by=GroupField.LICENSE, filters=AddonFilters(tags=["dictionary"])))
+    assert by_tag.matching_addons == 2
+
+
+def test_by_author_carries_the_author(services: Services) -> None:
+    page = services.catalog.by_author(addon_id=NO_GITHUB)
+    assert page.author is not None
+    assert (page.author.id, page.author.name, page.total) == (KANJI, "Alice", 3)
+    assert services.catalog.by_author(github_user="alice").author is None
 
 
 def test_top_and_by_tag(services: Services) -> None:

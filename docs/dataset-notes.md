@@ -25,6 +25,16 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
 - **Maintenance label.** `assess_maintenance` labels an addon by dates and the archived flag only; a stable addon
   can go long without a commit and still answer its users, so read its signals too.
 
+## Authors
+
+AnkiWeb shows no author names or ids. The dataset groups addons into authors through the "The author has shared N
+other item(s)" lists of the addon pages: `author_id` is the smallest addon id of the group, an anonymous label that
+can change between snapshots. The server names each author by the GitHub owners of their addons, most addons first
+(at most 3; owners differing only in case are one). A repo shared with another author's addon does not count, as its
+owner may be that author. An author without such a repo, about half of them, is named `author of <title of their
+most-liked addon>`. A GitHub owner can be an organization, and an author's repos can belong to someone else, so the
+name is a pointer rather than an identity.
+
 ## Availability by snapshot
 
 Snapshots are monthly (`history/`). On a branch revision (`v2`, the default, or `main`) the latest snapshot is the

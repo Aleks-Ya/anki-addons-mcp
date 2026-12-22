@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from anki_addons_mcp.adapters.hf_parquet.repository import DuckDbAddonRepository
+from anki_addons_mcp.adapters.hf_parquet.sql import SQL_EXAMPLES, SQL_TABLES
 from anki_addons_mcp.domain.errors import InvalidQuery
 from anki_addons_mcp.domain.ports import SqlQueryable
 from tests.fixtures.dataset import KANJI, LEGACY, NEW_ADDON, OCCLUSION, OLD
@@ -161,7 +162,7 @@ def test_dataset_4_2_columns(duckdb_repository: DuckDbAddonRepository, snapshot:
 
 
 # Dataset 4.3.0 added duplicates, shared repos and the manifest path; OLD has neither duplicates nor repo_sharing.
-@pytest.mark.parametrize(("snapshot", "expected"), [(None, [1, 1, 2, 2, 2]), (OLD, [0, 0, 2, 0, 2])])
+@pytest.mark.parametrize(("snapshot", "expected"), [(None, [1, 1, 2, 3, 2]), (OLD, [0, 0, 2, 0, 2])])
 def test_dataset_4_3_columns(duckdb_repository: DuckDbAddonRepository, snapshot: date | None,
                              expected: list[object]) -> None:
     result = duckdb_repository.execute_readonly(
@@ -239,3 +240,33 @@ def test_timeout(duckdb_repository: DuckDbAddonRepository) -> None:
 def test_rejected(duckdb_repository: DuckDbAddonRepository, sql: str) -> None:
     with pytest.raises(InvalidQuery):
         duckdb_repository.execute_readonly(sql, None, 10, 5)
+
+
+def test_sql_overview_is_short(duckdb_repository: DuckDbAddonRepository) -> None:
+    overview = duckdb_repository.sql_overview()
+    assert len(overview) < 3000
+    assert all(f"`{table}`" in overview for table in SQL_TABLES)
+    assert "github_stars" not in overview
+
+
+# The examples in the query_sql description run on every snapshot.
+@pytest.mark.parametrize("snapshot", [None, OLD])
+@pytest.mark.parametrize(("title", "sql"), SQL_EXAMPLES)
+def test_sql_examples_run(duckdb_repository: DuckDbAddonRepository, snapshot: date | None, title: str,
+                          sql: str) -> None:
+    result = duckdb_repository.execute_readonly(sql, snapshot, 50, 5)
+    assert result.columns, title
+
+
+def test_sql_schema_per_table(duckdb_repository: DuckDbAddonRepository) -> None:
+    authors = duckdb_repository.sql_schema(["authors"])
+    assert authors.startswith("Table `authors`")
+    assert "Table `addons`" not in authors
+    assert all(f"Table `{table}`" in duckdb_repository.sql_schema() for table in SQL_TABLES)
+    with pytest.raises(InvalidQuery, match="Unknown table"):
+        duckdb_repository.sql_schema(["users"])
+
+
+def test_binder_error_points_to_the_schema(duckdb_repository: DuckDbAddonRepository) -> None:
+    with pytest.raises(InvalidQuery, match="get_sql_schema"):
+        duckdb_repository.execute_readonly("SELECT no_such_column FROM addons", None, 10, 5)

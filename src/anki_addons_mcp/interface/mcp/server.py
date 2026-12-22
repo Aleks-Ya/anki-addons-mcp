@@ -28,8 +28,12 @@ Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a
   compares all versions of an addon (the original, its forks and their forks), e.g. to find a maintained
   fork of an abandoned addon, and filter_addons(fork_of=id) lists direct forks. Fork detection is
   incomplete and its 'ai' evidence may be inaccurate.
-- top_authors ranks AnkiWeb authors (by addons, likes, rating, shared items or recency);
-  list_addons_by_author(author_id) lists one author's addons.
+- group_addons answers questions about the whole catalog: it groups the addons by author, GitHub owner, AI tag,
+  language, license, update year, Anki version kind, fork or copy status and more, and ranks the groups by addon
+  count, likes, stars, approval or recency, with every filter of filter_addons. Prefer it to guessing from a few
+  addons. top_authors ranks AnkiWeb authors with their shared items; list_addons_by_author(author_id) lists one
+  author's addons. AnkiWeb shows no author names: author_name is the GitHub owners of the author's addons, else
+  'author of <their best-liked addon>'.
 - duplicate_of/duplicates link an addon to its copies: listings whose packages are byte-identical, the best
   rated one counting as the original. is_duplicate=False in search_addons and filter_addons hides the copies.
 - Addons carry AI tags from a fixed vocabulary (list_tags): function tags (what an addon does) and status

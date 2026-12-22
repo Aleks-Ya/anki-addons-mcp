@@ -10,12 +10,14 @@ from anki_addons_mcp.domain.models import (
     AddonDetails,
     AddonPackage,
     AddonReviews,
+    AuthorAddons,
     AuthorSummary,
+    GroupedAddons,
     Page,
     TextKind,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, GroupQuery, ReviewQuery, SortField
 
 MAX_LIMIT = 100
 
@@ -102,15 +104,28 @@ class CatalogService:
                     snapshot: date | None = None) -> list[AuthorSummary]:
         return self._repository.list_authors(metric, check_limit(limit), snapshot)
 
+    def group(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
+        self._tags.validate_filters(query.filters, snapshot)
+        result = self._repository.group_addons(query, snapshot)
+        shown = len(result.groups)
+        if shown < result.total_groups:
+            first, last = query.offset + 1, query.offset + shown
+            span = f"groups {first}-{last}" if shown else "no groups"
+            result.note = (f"Showing {span} of {result.total_groups}, ranked by {query.metric}; use offset or "
+                           "limit for more.")
+        return result
+
     def by_author(self, github_user: str | None = None, snapshot: date | None = None, author_id: int | None = None,
-                  addon_id: int | None = None) -> Page[AddonCard]:
+                  addon_id: int | None = None) -> AuthorAddons:
         given = [v for v in (github_user, author_id, addon_id) if v is not None]
         if len(given) != 1:
             raise InvalidQuery("Give exactly one of github_user, author_id or addon_id")
         if addon_id is not None:
             author_id = self._author_of(addon_id, snapshot)
         filters = AddonFilters(github_user=github_user, author_id=author_id)
-        return self._repository.find(AddonQuery(filters=filters, sort=SortField.RATING, limit=None), snapshot)
+        page = self._repository.find(AddonQuery(filters=filters, sort=SortField.RATING, limit=None), snapshot)
+        author = self._repository.get_author(author_id, snapshot) if author_id is not None else None
+        return AuthorAddons(**dict(page), author=author)
 
     def _author_of(self, addon_id: int, snapshot: date | None) -> int:
         details = self._repository.get_addon(addon_id, snapshot)

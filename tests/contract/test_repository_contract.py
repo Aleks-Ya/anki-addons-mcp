@@ -9,17 +9,19 @@ from anki_addons_mcp.domain.models import (
     NONE_GROUP,
     AddonLicense,
     AiDevelopment,
+    AuthorInfo,
     AuthorSummary,
     DuplicateEvidence,
     ForkEvidence,
     GroupField,
+    GroupMetric,
     RepoSharing,
     ReviewVote,
     TextKind,
     VersionKind,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, GroupQuery, ReviewQuery, SortField
 from tests.fixtures.dataset import (
     ALICE_ADDONS,
     ANKI_VERSIONS,
@@ -248,7 +250,33 @@ def test_author_in_details(repository: AddonRepository) -> None:
 
 def test_author_on_cards(repository: AddonRepository) -> None:
     card = repository.find(AddonQuery(filters=AddonFilters(addon_ids=[NO_GITHUB]))).items[0]
-    assert card.author_id == KANJI
+    assert (card.author_id, card.author_name) == (KANJI, "Alice")
+    assert repository.find(AddonQuery(filters=AddonFilters(addon_ids=[KANJI]), text="kanji")).items[0].author_name \
+        == "Alice"
+    assert repository.find(AddonQuery(filters=AddonFilters(addon_ids=[KANJI])), OLD).items[0].author_name is None
+
+
+ALICE = AuthorInfo(id=KANJI, name="Alice", github_users=["Alice"], addon_count=3, likes=181,
+                   last_update="2026-09-20")
+
+
+def test_author_summary(repository: AddonRepository) -> None:
+    # alice and Alice are one owner, spelled as the lexicographically smaller of the tied spellings.
+    assert repository.get_author(KANJI) == ALICE
+    details = repository.get_addon(SAME_AUTHOR)
+    assert details is not None
+    assert details.author == ALICE
+    assert repository.get_author(OCCLUSION) == AuthorInfo(id=OCCLUSION, name="bob", github_users=["bob"],
+                                                          addon_count=1, likes=310, last_update="2026-08-01")
+    assert repository.get_author(KANJI, OLD) is None
+    assert repository.get_author(12345) is None
+
+
+def test_author_name_without_github_owner(repository: AddonRepository) -> None:
+    # VIBE's repo is shared with another author's addon, so its owner does not name VIBE's author.
+    vibe = repository.get_author(VIBE)
+    assert vibe is not None
+    assert (vibe.name, vibe.github_users) == ("author of Vibe Deck Tools", [])
 
 
 def test_author_missing_in_snapshot_without_authors(repository: AddonRepository) -> None:
@@ -610,9 +638,9 @@ def test_list_anki_versions(repository: AddonRepository) -> None:
 
 def test_list_authors(repository: AddonRepository) -> None:
     alice = repository.list_authors(AuthorSort.ADDONS, 1)[0]
-    assert alice == AuthorSummary(author_id=KANJI, addon_count=3, addon_ids=ALICE_ADDONS, forked_addon_count=2,
-                                  shared_item_count=3, likes=181, dislikes=6, first_update="2025-11-11",
-                                  last_update="2026-09-20")
+    assert alice == AuthorSummary(id=KANJI, name="Alice", github_users=["Alice"], addon_count=3,
+                                  addon_ids=ALICE_ADDONS, forked_addon_count=2, shared_item_count=3, likes=181,
+                                  dislikes=6, first_update="2025-11-11", last_update="2026-09-20")
     assert alice.approval == 0.9318
 
 
@@ -624,8 +652,8 @@ def test_list_authors(repository: AddonRepository) -> None:
     (AuthorSort.RECENTLY_UPDATED, [VIBE, NEW_ADDON, KANJI, OCCLUSION, HEATMAP, LEGACY]),
 ])
 def test_list_authors_sorted(repository: AddonRepository, sort: AuthorSort, expected: list[int]) -> None:
-    assert [a.author_id for a in repository.list_authors(sort, 10)] == expected
-    assert [a.author_id for a in repository.list_authors(sort, 2, LATEST)] == expected[:2]
+    assert [a.id for a in repository.list_authors(sort, 10)] == expected
+    assert [a.id for a in repository.list_authors(sort, 2, LATEST)] == expected[:2]
 
 
 def test_list_authors_without_table(repository: AddonRepository) -> None:
@@ -674,3 +702,80 @@ def test_group_counts_by_ai_tag(repository: AddonRepository) -> None:
 
 def test_search_matches_tags(repository: AddonRepository) -> None:
     assert ids(repository, AddonQuery(text="statistics")) == [HEATMAP]
+
+
+@pytest.mark.parametrize(("by", "metric", "expected"), [
+    (GroupField.AUTHOR, GroupMetric.ADDONS, ["1001", "1002", "1003", "1004", "1006", "1007"]),
+    (GroupField.AUTHOR, GroupMetric.LIKES, ["1002", "1004", "1001", "1003", "1007", "1006"]),
+    (GroupField.AUTHOR, GroupMetric.STARS, ["1002", "1003", "1001", "1007", "1004", "1006"]),
+    (GroupField.AUTHOR, GroupMetric.RATING, ["1002", "1001", "1003", "1007", "1004", "1006"]),
+    (GroupField.AUTHOR, GroupMetric.RECENTLY_UPDATED, ["1006", "1007", "1001", "1002", "1003", "1004"]),
+    (GroupField.LICENSE, GroupMetric.ADDONS, ["MIT", "AGPL-3.0", "GPL-3.0"]),
+    (GroupField.FORK_STATUS, GroupMetric.ADDONS, ["fork", "has_forks", "standalone"]),
+    (GroupField.COPY_STATUS, GroupMetric.ADDONS, ["unique", "copy", "has_copies"]),
+    (GroupField.GITHUB_OWNER, GroupMetric.ADDONS, ["alice", "bob", "carol", "dave", "erin", "frank"]),
+])
+def test_group_addons_ranking(repository: AddonRepository, by: GroupField, metric: GroupMetric,
+                              expected: list[str]) -> None:
+    result = repository.group_addons(GroupQuery(by=by, metric=metric, limit=50))
+    assert [g.key for g in result.groups] == expected
+    assert (result.matching_addons, result.total_groups, result.snapshot) == (8, len(expected), LATEST)
+
+
+def test_group_addons_by_author(repository: AddonRepository) -> None:
+    alice = repository.group_addons(GroupQuery(by=GroupField.AUTHOR, limit=1)).groups[0]
+    # KANJI and SAME_AUTHOR share one repo: its stars count once.
+    assert (alice.label, alice.addon_count, alice.likes, alice.dislikes, alice.stars, alice.last_update) == (
+        "Alice", 3, 181, 6, 50, "2026-09-20")
+    assert [e.id for e in alice.examples] == [KANJI, SAME_AUTHOR, NO_GITHUB]
+    assert alice.approval == 0.9318
+    labels = {g.key: g.label for g in repository.group_addons(GroupQuery(by=GroupField.AUTHOR)).groups}
+    assert labels["1006"] == "author of Vibe Deck Tools"
+
+
+def test_group_addons_labels(repository: AddonRepository) -> None:
+    owners = repository.group_addons(GroupQuery(by=GroupField.GITHUB_OWNER, limit=1)).groups[0]
+    assert (owners.key, owners.label, owners.addon_count) == ("alice", "Alice", 2)
+    forks = repository.group_addons(GroupQuery(by=GroupField.FORK_STATUS, limit=1)).groups[0]
+    assert (forks.key, forks.label) == ("fork", "Fork of another addon")
+
+
+def test_group_addons_filters_and_values(repository: AddonRepository) -> None:
+    result = repository.group_addons(GroupQuery(by=GroupField.GITHUB_TOPIC, filters=AddonFilters(has_github=True),
+                                                examples=1))
+    assert result.matching_addons == 7
+    assert result.without_value == 1
+    kanji = result.groups[0]
+    assert (kanji.key, kanji.addon_count, [e.id for e in kanji.examples]) == ("kanji", 2, [KANJI])
+    assert all(g.key is not None for g in result.groups)
+    with_none = repository.group_addons(GroupQuery(by=GroupField.GITHUB_TOPIC, include_none=True, limit=50))
+    none = next(g for g in with_none.groups if g.key is None)
+    assert (none.label, none.addon_count, with_none.without_value) == (NONE_GROUP, 2, 2)
+
+
+def test_group_addons_paging(repository: AddonRepository) -> None:
+    page = repository.group_addons(GroupQuery(by=GroupField.AUTHOR, limit=2, offset=2, examples=0))
+    assert [g.key for g in page.groups] == ["1003", "1004"]
+    assert (page.total_groups, page.offset, page.limit, page.note) == (6, 2, 2, None)
+    assert all(g.examples == [] for g in page.groups)
+
+
+def test_group_addons_without_authors(repository: AddonRepository) -> None:
+    result = repository.group_addons(GroupQuery(by=GroupField.AUTHOR), OLD)
+    assert (result.groups, result.without_value, result.matching_addons, result.snapshot) == ([], 8, 8, OLD)
+    with pytest.raises(SnapshotNotFound):
+        repository.group_addons(GroupQuery(by=GroupField.AUTHOR), date(2000, 1, 1))
+
+
+@pytest.mark.parametrize("snapshot", [LATEST, OLD])
+def test_adapters_return_identical_groups(memory_repository: InMemoryAddonRepository,
+                                          duckdb_repository: DuckDbAddonRepository, snapshot: date) -> None:
+    # Every field with and without filters and the none group, and every metric over a list and a scalar field.
+    filtered = AddonFilters(has_github=True, updated_after=date(2024, 1, 1))
+    queries = [GroupQuery(by=by, filters=filtered if i % 2 else AddonFilters(), include_none=bool(i % 3), limit=50)
+               for i, by in enumerate(GroupField)]
+    queries += [GroupQuery(by=by, metric=metric, include_none=True, limit=50)
+                for by in (GroupField.AI_TAG, GroupField.AUTHOR) for metric in GroupMetric]
+    for query in queries:
+        assert duckdb_repository.group_addons(query, snapshot) == memory_repository.group_addons(query, snapshot), \
+            query

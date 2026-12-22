@@ -345,7 +345,9 @@ def latest_records() -> list[dict[str, Any]]:
               forked_from=(LEGACY, "ai"),
               github=github("erin", "vibe-deck", stars=1, last_commit="2026-09-28T12:00:00", license="MIT",
                             ai_tooling=["claude-code", "agents-md"], topics=["deck"], repo_source="ai",
-                            activity={"has_issues_enabled": False})),
+                            # Shared with another author's addon outside the fixture: erin is not a name for
+                            # VIBE's author, who falls back to the addon title.
+                            repo_sharing="cross_author", activity={"has_issues_enabled": False})),
         addon(NEW_ADDON, "Kanji Quiz", rating=10, likes=10, update_date="2026-09-25", anki_version="25.02~",
               branches=[("25.02", "+")], description="Quiz yourself on kanji meanings.",
               ai_summary="Kanji meaning quiz.", ai_tags=["quiz", "dictionary"], forked_from=(KANJI, "github_fork"),
@@ -489,4 +491,5 @@ def domain_packages() -> dict[date, dict[int, list[AddonPackage]]]:
 
 
 def domain_authors() -> dict[date, list[AuthorSummary]]:
-    return {LATEST: [AuthorSummary.model_validate(row) for row in authors_of(latest_records())]}
+    return {LATEST: [AuthorSummary.model_validate({**row, "id": row["author_id"]})
+                     for row in authors_of(latest_records())]}

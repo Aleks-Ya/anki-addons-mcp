@@ -291,22 +291,29 @@ class AiInfo(BaseModel):
         return AI_PROVENANCE
 
 
+AUTHOR_NAME_DESCRIPTION = (
+    "Display name of the derived AnkiWeb author: the GitHub owners of the author's addons (AnkiWeb shows no author "
+    "names), else 'author of <title of the author's most-liked addon>'")
+
+
 class AuthorInfo(BaseModel):
     id: int = Field(description=AUTHOR_ID_DESCRIPTION)
+    name: str | None = Field(default=None, description=AUTHOR_NAME_DESCRIPTION)
+    github_users: list[str] = Field(
+        default_factory=list, description="GitHub owners of the author's addons, most addons first (at most 3); a "
+                                          "repo shared with another author's addon does not count")
     addon_count: int = Field(description="Number of the author's addons in the snapshot")
+    likes: int = Field(default=0, description="AnkiWeb likes of the author's addons, summed")
+    last_update: str | None = Field(default=None, description="Newest AnkiWeb update date of the author's addons")
 
 
-class AuthorSummary(BaseModel):
-    author_id: int = Field(description=AUTHOR_ID_DESCRIPTION)
-    addon_count: int = Field(description="The author's addons in the catalog")
+class AuthorSummary(AuthorInfo):
     addon_ids: list[int] = Field(description="The author's addons; list_addons_by_author(author_id) gives their cards")
     forked_addon_count: int = Field(description="How many of the author's addons are forks of another addon")
     shared_item_count: int = Field(description="Everything the author shared on AnkiWeb, shared decks included; at "
                                                "least addon_count")
-    likes: int = Field(description="AnkiWeb likes of the author's addons, summed")
     dislikes: int = Field(description="AnkiWeb dislikes of the author's addons, summed")
     first_update: str | None = Field(default=None, description="Oldest AnkiWeb update date of the author's addons")
-    last_update: str | None = Field(default=None, description="Newest AnkiWeb update date of the author's addons")
 
     @field_validator("first_update", "last_update", mode="before")
     @classmethod
@@ -463,6 +470,7 @@ class AddonCard(BaseModel):
                     "declaration in the AnkiWeb description) with the matched tools or words; pattern matches, "
                     "not proof. Omitted without evidence")
     author_id: int | None = Field(default=None, description=AUTHOR_ID_DESCRIPTION)
+    author_name: str | None = Field(default=None, description=AUTHOR_NAME_DESCRIPTION)
     forked_from: int | None = Field(default=None, description="Addon this one was forked from")
     forks: list[int] = Field(default_factory=list, description="Addons forked from this one")
     duplicate_of: int | None = Field(default=None, description="Addon this one is a copy of (identical package)")
@@ -501,6 +509,7 @@ class AddonCard(BaseModel):
             ai_development=AiDevelopment.of(list(github.ai_tooling_markers) if github else [],
                                             list(details.anki_web.ai_declaration_markers)),
             author_id=details.author.id if details.author else None,
+            author_name=details.author.name if details.author else None,
             forked_from=details.forked_from.id if details.forked_from else None,
             forks=list(details.forks),
             duplicate_of=details.duplicate_of.id if details.duplicate_of else None,
@@ -552,6 +561,11 @@ class Page[T](BaseModel):
     total: int
     offset: int
     limit: int | None
+
+
+class AuthorAddons(Page[AddonCard]):
+    author: AuthorInfo | None = Field(
+        default=None, description="The AnkiWeb author, when asked by author_id or addon_id")
 
 
 class SnapshotInfo(BaseModel):
@@ -606,9 +620,72 @@ class GroupField(StrEnum):
     AI_DECLARATION_MARKER = "ai_declaration_marker"
     AI_TOOLING_MARKER = "ai_tooling_marker"
     AI_TAG = "ai_tag"
+    AUTHOR = "author"
+    GITHUB_OWNER = "github_owner"
+    FORK_STATUS = "fork_status"
+    COPY_STATUS = "copy_status"
+
+
+class GroupMetric(StrEnum):
+    ADDONS = "addons"
+    LIKES = "likes"
+    STARS = "stars"
+    RATING = "rating"
+    RECENTLY_UPDATED = "recently_updated"
 
 
 NONE_GROUP = "(none)"
+# Values of fork_status and copy_status, and the labels group_addons shows for them.
+STATUS_LABELS = {
+    "fork": "Fork of another addon",
+    "has_forks": "Not a fork, has forks",
+    "standalone": "No fork relation",
+    "copy": "Copy of another addon",
+    "has_copies": "Original with copies",
+    "unique": "No copies",
+}
+
+
+def fork_status(is_fork: bool, has_forks: bool) -> str:
+    return "fork" if is_fork else "has_forks" if has_forks else "standalone"
+
+
+def copy_status(is_copy: bool, has_copies: bool) -> str:
+    return "copy" if is_copy else "has_copies" if has_copies else "unique"
+
+
+class GroupExample(BaseModel):
+    id: int
+    title: str
+
+
+class AddonGroup(BaseModel):
+    key: str | None = Field(description="The group's value: an author id, a license, a tag, ...; null for the addons "
+                                        "without a value")
+    label: str = Field(description="Readable name of the group, e.g. the author's display name")
+    addon_count: int
+    likes: int = Field(description="AnkiWeb likes of the group's addons, summed")
+    dislikes: int
+    stars: int = Field(description="GitHub stars of the group's repos, each repo counted once")
+    last_update: str | None = Field(default=None, description="Newest AnkiWeb update date in the group")
+    examples: list[GroupExample] = Field(default_factory=list, description="Best rated addons of the group")
+
+    @computed_field(description="Share of likes among the group's summed votes, as the 95% Wilson lower bound (0..1)")
+    def approval(self) -> float:
+        return round(approval_score(self.likes, self.dislikes), 4)
+
+
+class GroupedAddons(BaseModel):
+    by: GroupField
+    metric: GroupMetric
+    snapshot: date
+    matching_addons: int = Field(description="Addons that pass the filters")
+    without_value: int = Field(description="Matching addons without a value for 'by' (no group unless include_none)")
+    total_groups: int
+    offset: int
+    limit: int
+    groups: list[AddonGroup]
+    note: str | None = Field(default=None, description="Says when only part of the groups is shown")
 
 
 # A bare {} schema accepts anything and strict clients warn about it, so the cell's JSON types are spelled out.

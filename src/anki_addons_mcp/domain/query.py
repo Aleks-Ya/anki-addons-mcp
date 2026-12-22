@@ -3,7 +3,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field, field_validator
 
-from anki_addons_mcp.domain.models import ReviewVote, VersionKind
+from anki_addons_mcp.domain.models import GroupField, GroupMetric, ReviewVote, VersionKind
 
 
 class SortField(StrEnum):
@@ -87,3 +87,17 @@ class ReviewQuery(BaseModel):
 
     def contains_text(self) -> str | None:
         return self.contains.strip().lower() if self.contains and self.contains.strip() else None
+
+
+MAX_GROUP_LIMIT = 50
+MAX_GROUP_EXAMPLES = 5
+
+
+class GroupQuery(BaseModel):
+    by: GroupField
+    metric: GroupMetric = GroupMetric.ADDONS
+    filters: AddonFilters = Field(default_factory=AddonFilters)
+    limit: int = Field(default=10, ge=1, le=MAX_GROUP_LIMIT)
+    offset: int = Field(default=0, ge=0)
+    examples: int = Field(default=3, ge=0, le=MAX_GROUP_EXAMPLES)
+    include_none: bool = False

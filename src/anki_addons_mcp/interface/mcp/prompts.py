@@ -81,7 +81,9 @@ def register_prompts(mcp: MCPServer) -> None:
         return (
             "Write a digest of the Anki addon ecosystem.\n\n"
             f"1. Call diff_snapshots with {frm}to_snapshot={to_snapshot}, limit 20.\n"
-            "2. Call get_statistics for both snapshots with group_by=['license', 'ai_tooling_marker', 'ai_tag'].\n"
+            "2. Call get_statistics for both snapshots with group_by=['license', 'ai_tooling_marker', 'ai_tag'], "
+            "and group_addons(by='author', metric='likes', updated_after=<the earlier snapshot's date>) for the most "
+            "active popular authors.\n"
             "3. Write sections: headline numbers, notable new addons, rising addons (rating and stars), "
             "removed addons, recently updated popular addons, trends (categories by AI tag, licenses, "
             "AI-assisted development).\n"
@@ -106,7 +108,8 @@ def register_prompts(mcp: MCPServer) -> None:
         return (
             f"Summarize the Anki addons published by GitHub user {github_user}.\n\n"
             "1. list_addons_by_author with github_user; also call it with addon_id of one of the addons to "
-            "include the author's addons without a GitHub repository (when the snapshot has author data).\n"
+            "include the author's addons without a GitHub repository (when the snapshot has author data); its "
+            "author field gives the AnkiWeb author's name, addon count, likes and last update.\n"
             "2. assess_maintenance for each (up to 15).\n"
             "3. Report: what the author builds, reception (likes/dislikes, stars), upkeep, and the standout "
             "addons.\n\n" + AI_NOTE
@@ -133,7 +136,8 @@ def register_prompts(mcp: MCPServer) -> None:
         return (
             "Describe the landscape of Anki addon categories.\n\n"
             "1. Call list_tags for the categories and their addon counts.\n"
-            "2. For the 10 largest function tags, call top_addons with that tag (limit 3).\n"
+            "2. Call group_addons(by='ai_tag', limit=50) for the size, likes and best examples of every category, "
+            "and group_addons(by='ai_tag', metric='recently_updated') for where the recent work happens.\n"
             "3. For each status tag, note how many addons carry it (e.g. how much of the catalog is obsolete "
             "or paid).\n"
             "4. Report: crowded categories and their leaders, small or under-served categories that could "

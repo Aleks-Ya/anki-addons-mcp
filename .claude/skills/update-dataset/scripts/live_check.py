@@ -19,6 +19,7 @@ from mcp import Client
 
 from anki_addons_mcp.bootstrap import create_services
 from anki_addons_mcp.config import Settings
+from anki_addons_mcp.domain.models import GroupField, GroupMetric
 from anki_addons_mcp.interface.mcp.server import build_server
 
 SQL_TABLES = ["addons", "tags", "anki_versions", "reviews", "packages", "authors"]
@@ -129,6 +130,10 @@ async def check_snapshot(checker: Checker, snapshot: str) -> None:
         await tool("top_addons", metric=metric, limit=3, snapshot=snapshot)
     for metric in ("addons", "likes", "rating", "shared_items", "recently_updated"):
         await tool("top_authors", metric=metric, limit=3, snapshot=snapshot)
+    for by in GroupField:
+        await tool("group_addons", by=by.value, include_none=True, limit=3, snapshot=snapshot)
+    for metric in GroupMetric:
+        await tool("group_addons", by="author", metric=metric.value, has_github=True, limit=3, snapshot=snapshot)
     await tool("list_tags", snapshot=snapshot)
 
 
@@ -174,6 +179,7 @@ async def run(settings: Settings, sql_snapshots: str) -> int:
         if settings.sql_enabled:
             picked = dates if sql_snapshots == "all" else sorted({dates[0], dates[-1]})
             print(f"\n## query_sql: every table on {len(picked)} snapshot(s)", flush=True)
+            await checker.tool("get_sql_schema")
             for snapshot in picked:
                 for table in SQL_TABLES:
                     await checker.tool("query_sql", sql_query=f"SELECT * FROM {table} LIMIT 1", snapshot=snapshot)

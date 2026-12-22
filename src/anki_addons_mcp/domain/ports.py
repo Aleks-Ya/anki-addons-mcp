@@ -10,7 +10,9 @@ from anki_addons_mcp.domain.models import (
     AddonReviews,
     Aggregation,
     AnkiRelease,
+    AuthorInfo,
     AuthorSummary,
+    GroupedAddons,
     GroupField,
     Page,
     SnapshotInfo,
@@ -18,7 +20,7 @@ from anki_addons_mcp.domain.models import (
     Tag,
     TextKind,
 )
-from anki_addons_mcp.domain.query import AddonQuery, AuthorSort, ReviewQuery
+from anki_addons_mcp.domain.query import AddonQuery, AuthorSort, GroupQuery, ReviewQuery
 
 
 class AddonRepository(ABC):
@@ -65,6 +67,15 @@ class AddonRepository(ABC):
     def list_anki_versions(self, snapshot: date | None = None) -> list[AnkiRelease]: ...
 
     @abstractmethod
+    def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
+        """The addons passing the filters, grouped by one field and ranked by the metric (descending, nulls last,
+        then by key); note is left to the caller."""
+        ...
+
+    @abstractmethod
+    def get_author(self, author_id: int, snapshot: date | None = None) -> AuthorInfo | None: ...
+
+    @abstractmethod
     def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
         """AnkiWeb authors, best first by sort, then by author_id; empty for a snapshot without the authors table."""
         ...
@@ -75,7 +86,13 @@ class AddonRepository(ABC):
 
 @runtime_checkable
 class SqlQueryable(Protocol):
-    def sql_schema(self) -> str: ...
+    def sql_overview(self) -> str:
+        """The tables in one line each and a few example queries."""
+        ...
+
+    def sql_schema(self, tables: list[str] | None = None) -> str:
+        """The columns of the given tables, of all when None."""
+        ...
 
     def execute_readonly(
         self, sql: str, snapshot: date | None, max_rows: int, timeout_seconds: float
