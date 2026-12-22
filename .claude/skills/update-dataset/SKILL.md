@@ -108,10 +108,14 @@ Map each finding to the code. The touch points, from past dataset updates (`git 
 
 Rules, learned from past dataset updates:
 
-- A revision shares one schema across its snapshots, so no back-compat code is needed for anything republished in
-  all of them. Where `dataset_diff.py` still finds a null-typed column in older snapshots, read it with `TRY_CAST(...
-  AS <explicit type>)` or `to_json`, never a plain `CAST`: DuckDB 2.0 raises an INTERNAL error on it that breaks the
-  whole database. `query_sql` columns must bind on every snapshot.
+- A daily update rebuilds only `latest/`; a monthly release rebuilds `history/` too (the dataset's versioning.md).
+  So `history/` can lag `latest/` by MINOR versions and lack the tables, columns and values added since
+  (`dataset_diff.py checks` prints a NOTE for it). A new table follows the `anki_versions` pattern (file absent →
+  typed empty table). A new column must bind on every snapshot, with a fallback where it is absent, or wait for
+  the monthly release that adds it everywhere. `query_sql` columns must bind on every snapshot.
+- Where `dataset_diff.py` finds a null-typed column in older snapshots, read it with `TRY_CAST(... AS <explicit
+  type>)` or `to_json`, never a plain `CAST`: DuckDB 2.0 raises an INTERNAL error on it that breaks the whole
+  database.
 - Timestamps stay `str`, never `datetime`: pydantic declares `format: date-time`, which strict clients reject for
   timestamps without a timezone (`test_output_schemas_have_no_date_time_format`).
 - Change both adapters, memory and DuckDB, and extend `tests/contract`.

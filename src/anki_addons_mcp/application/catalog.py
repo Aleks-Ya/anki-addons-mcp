@@ -5,9 +5,17 @@ from pydantic import BaseModel
 
 from anki_addons_mcp.application.tags import TagService
 from anki_addons_mcp.domain.errors import AddonNotFound, InvalidQuery
-from anki_addons_mcp.domain.models import AddonCard, AddonDetails, AddonPackage, AddonReviews, Page, TextKind
+from anki_addons_mcp.domain.models import (
+    AddonCard,
+    AddonDetails,
+    AddonPackage,
+    AddonReviews,
+    AuthorSummary,
+    Page,
+    TextKind,
+)
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
 
 MAX_LIMIT = 100
 
@@ -89,6 +97,10 @@ class CatalogService:
         if tag:
             filters.tags = [tag]
         return self.filter(filters, _TOP_SORT[metric], True, limit, 0, snapshot)
+
+    def top_authors(self, metric: AuthorSort = AuthorSort.ADDONS, limit: int = 10,
+                    snapshot: date | None = None) -> list[AuthorSummary]:
+        return self._repository.list_authors(metric, check_limit(limit), snapshot)
 
     def by_author(self, github_user: str | None = None, snapshot: date | None = None, author_id: int | None = None,
                   addon_id: int | None = None) -> Page[AddonCard]:

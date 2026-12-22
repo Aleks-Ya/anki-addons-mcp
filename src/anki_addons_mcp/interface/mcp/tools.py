@@ -21,6 +21,7 @@ from anki_addons_mcp.domain.models import (
     AddonPackage,
     AddonReviews,
     AnkiRelease,
+    AuthorSummary,
     GroupField,
     Page,
     ReviewVote,
@@ -29,7 +30,7 @@ from anki_addons_mcp.domain.models import (
     TextKind,
     VersionKind,
 )
-from anki_addons_mcp.domain.query import AddonFilters, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AuthorSort, ReviewQuery, SortField
 from anki_addons_mcp.interface.mcp.errors import tool_errors
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
@@ -288,7 +289,9 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
 
     @mcp.tool(annotations=READ_ONLY, description=(
         "Dataset statistics: addon counts (total, with GitHub, with forum topic, with tests), the number of "
-        "AnkiWeb authors, and optional group-by counts, e.g. by license (the addon's resolved license), language, "
+        "AnkiWeb authors, and optional group-by counts, e.g. by license (the addon's resolved license; its AGPL-3.0 "
+        "includes the one assumed by the AnkiWeb terms when no source names a license, which "
+        "license_source='ankiweb_terms' counts), language, "
         "AI tag (ai_tag) or Anki version kind (anki_version_kind). Three language groups: language counts an addon "
         "once for every language it contains, in the GitHub repo or the AnkiWeb package, data formats included, so "
         "the counts add up to more than the addon total; a count equals the matches of the language filter of "
@@ -310,6 +313,19 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
                    snapshot: Snapshot = "latest") -> Page[AddonCard]:
         with tool_errors():
             return catalog.top(metric, limit, parse_snapshot(snapshot), tag)
+
+    @mcp.tool(annotations=READ_ONLY, description=(
+        "Leaderboard of AnkiWeb authors by their number of addons (addons), the likes of their addons summed "
+        "(likes), approval of those summed votes (rating, the Wilson lower bound as in top_addons), everything they "
+        "shared on AnkiWeb with shared decks (shared_items) or their newest addon update (recently_updated). Each "
+        "author comes with the addon ids, fork count and update date range; list_addons_by_author(author_id) gives "
+        "the addon cards. Authors are derived from AnkiWeb's 'shared by this author' lists, and author_id is an "
+        "anonymous label. Empty for snapshots built without the authors table: those before 2026-11-01, and the "
+        "monthly snapshots until a monthly release rebuilds them."))
+    def top_authors(metric: AuthorSort = AuthorSort.ADDONS, limit: Limit = 10,
+                    snapshot: Snapshot = "latest") -> list[AuthorSummary]:
+        with tool_errors():
+            return catalog.top_authors(metric, limit, parse_snapshot(snapshot))
 
     @mcp.tool(annotations=READ_ONLY, description=(
         "Vocabulary of AI tags that classify addons: 'function' tags say what an addon does (e.g. statistics, "

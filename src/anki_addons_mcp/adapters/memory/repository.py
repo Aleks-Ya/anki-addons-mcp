@@ -17,6 +17,7 @@ from anki_addons_mcp.domain.models import (
     Aggregation,
     AnkiRelease,
     AnkiWebInfo,
+    AuthorSummary,
     GithubInfo,
     GroupField,
     Page,
@@ -27,7 +28,7 @@ from anki_addons_mcp.domain.models import (
     approval_score,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
 
 _WORD = re.compile(r"\w+")
 
@@ -165,6 +166,7 @@ def _sort_value(d: AddonDetails, field: SortField, score: float | None) -> Any:
 
 _GROUP_VALUES: dict[GroupField, Callable[[AddonDetails], list[str | None]]] = {
     GroupField.LICENSE: lambda d: [d.license.spdx_id if d.license else None],
+    GroupField.LICENSE_SOURCE: lambda d: [d.license.source if d.license else None],
     GroupField.LANGUAGE: lambda d: list(d.languages()) or [None],
     GroupField.PRIMARY_LANGUAGE: lambda d: [d.github.primary_language if d.github else None],
     GroupField.PACKAGE_LANGUAGE: lambda d: [d.package.primary_language if d.package else None],
@@ -179,13 +181,22 @@ _GROUP_VALUES: dict[GroupField, Callable[[AddonDetails], list[str | None]]] = {
     GroupField.AI_TAG: lambda d: list(d.ai.tags) if d.ai and d.ai.tags else [None],
 }
 
+_AUTHOR_SORT: dict[AuthorSort, Callable[[AuthorSummary], Any]] = {
+    AuthorSort.ADDONS: lambda a: a.addon_count,
+    AuthorSort.LIKES: lambda a: a.likes,
+    AuthorSort.RATING: lambda a: approval_score(a.likes, a.dislikes),
+    AuthorSort.SHARED_ITEMS: lambda a: a.shared_item_count,
+    AuthorSort.RECENTLY_UPDATED: lambda a: a.last_update,
+}
+
 
 class InMemoryAddonRepository(AddonRepository):
     def __init__(self, snapshots: dict[date, list[AddonDetails]], infos: dict[date, SnapshotInfo] | None = None,
                  documentation: str = "In-memory Anki addons dataset.", tags: dict[date, list[Tag]] | None = None,
                  anki_versions: dict[date, list[AnkiRelease]] | None = None,
                  reviews: dict[date, dict[int, list[AddonReview]]] | None = None,
-                 packages: dict[date, dict[int, list[AddonPackage]]] | None = None):
+                 packages: dict[date, dict[int, list[AddonPackage]]] | None = None,
+                 authors: dict[date, list[AuthorSummary]] | None = None):
         if not snapshots:
             raise ValueError("At least one snapshot is required")
         self._snapshots = {d: {a.id: a for a in addons} for d, addons in snapshots.items()}
@@ -196,6 +207,7 @@ class InMemoryAddonRepository(AddonRepository):
         self._anki_versions = anki_versions or {}
         self._reviews = reviews or {}
         self._packages = packages or {}
+        self._authors = authors or {}
 
     def _data(self, snapshot: date | None) -> dict[int, AddonDetails]:
         key = snapshot or self._latest
@@ -315,6 +327,14 @@ class InMemoryAddonRepository(AddonRepository):
         key = snapshot or self._latest
         self._data(key)
         return sorted(self._anki_versions.get(key, []), key=lambda r: -r.point_version)
+
+    def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
+        key = snapshot or self._latest
+        self._data(key)
+        metric = _AUTHOR_SORT[sort]
+        by_id = sorted(self._authors.get(key, []), key=lambda a: a.author_id)
+        known = sorted((a for a in by_id if metric(a) is not None), key=metric, reverse=True)
+        return (known + [a for a in by_id if metric(a) is None])[:limit]
 
     def get_documentation(self) -> str:
         return self._documentation

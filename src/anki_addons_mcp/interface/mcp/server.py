@@ -18,8 +18,9 @@ Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a
   get_addon_packages shows what an addon really ships: sizes, code volume, license, ClamAV scan result, raw
   manifest and config, file list.
 - license on cards and in get_addon is the addon's license (SPDX id) with its source: the package's license file,
-  the GitHub repo, the package's .py headers, the README or the description. null means none was found, not that
-  the addon has no license. A ClamAV match is not proof of malware, and a clean scan does not prove the code safe.
+  the GitHub repo, the package's .py headers, the README or the description; when none names one, AGPL-3.0 with
+  source 'ankiweb_terms', as the AnkiWeb terms assume it. Older snapshots have null there, which does not mean the
+  addon has no license. A ClamAV match is not proof of malware, and a clean scan does not prove the code safe.
 - check_compatibility, assess_maintenance and find_similar_addons answer "will it work / is it maintained /
   what else is there". get_addon_reviews shows what users report, e.g. breakage on a new Anki
   (vote='dislike', contains='25.09').
@@ -27,6 +28,8 @@ Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a
   compares all versions of an addon (the original, its forks and their forks), e.g. to find a maintained
   fork of an abandoned addon, and filter_addons(fork_of=id) lists direct forks. Fork detection is
   incomplete and its 'ai' evidence may be inaccurate.
+- top_authors ranks AnkiWeb authors (by addons, likes, rating, shared items or recency);
+  list_addons_by_author(author_id) lists one author's addons.
 - duplicate_of/duplicates link an addon to its copies: listings whose packages are byte-identical, the best
   rated one counting as the original. is_duplicate=False in search_addons and filter_addons hides the copies.
 - Addons carry AI tags from a fixed vocabulary (list_tags): function tags (what an addon does) and status

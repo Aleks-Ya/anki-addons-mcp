@@ -30,7 +30,9 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
 Snapshots are monthly (`history/`). On a branch revision (`v2`, the default, or `main`) the latest snapshot is the
 daily `latest/` instead: its date changes every day and is not kept in history, so `diff_snapshots` and the
 `monthly_ecosystem_digest` prompt without `from_snapshot` compare the newest monthly snapshot with a partial month.
-Older snapshots lack data that was added to the dataset later:
+Older snapshots lack data that was added to the dataset later. A daily update rebuilds only `latest/`, so the
+monthly snapshots stay on the dataset version of the last monthly release until the next one rebuilds them all;
+`list_snapshots` gives each snapshot's `dataset_version`.
 
 | Data | Missing in | Affects |
 |---|---|---|
@@ -44,20 +46,28 @@ Older snapshots lack data that was added to the dataset later:
 | Addon license from the package (`package_file`, `package_header`) | snapshots before 2026-11-01: the license comes from GitHub, the README or the description only | `license` on cards and in `get_addon` |
 | AnkiWeb authors | snapshots collected before authors were tracked | `list_addons_by_author` by `author_id`/`addon_id`, `author_id` filter; use `github_user` instead |
 | Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1 (today every `history/` snapshot), which also have fewer forum topics | `get_addon` `forum` |
+| Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2 (today every `history/` snapshot): `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
+| Authors table | snapshots built before dataset 2.3 (today every `history/` snapshot); it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |
 
 History tools (`get_addon_history`, `diff_snapshots`) download older snapshots on first use, which can take a
 minute.
 
 ## Licenses
 
-The dataset is CC0. The `.ankiaddon` packages listed by `get_addon_packages` stay under their authors' licenses.
+The dataset's own data is CC0: the tables, the derived columns, the AI summaries and tags. The texts it republishes
+stay under their authors' rights: the AnkiWeb descriptions, the GitHub READMEs, the review texts and the author
+replies. So do the `.ankiaddon` packages listed by `get_addon_packages`, under their authors' licenses.
 
 `license` on addon cards and in `get_addon` (and `get_statistics` `group_by=license`) is the addon's license as an
 SPDX id, from the first source that names one, strongest first (`license_source`):
 `package_file` (the license file in the package), `github` (the repo's license), `package_header` (the license most
 `.py` files of the package declare; many copy Anki's AGPL header), `readme`, `description` (possibly a bundled
-library's). It is null for about half the addons: none of these sources names a license, which is not proof that
-the addon has none. `github.license` is what GitHub detects in the repo, `NOASSERTION` for a license file GitHub
+library's). For about half the addons none of these sources names a license: they get `AGPL-3.0` with the source
+`ankiweb_terms`, because the [AnkiWeb terms](https://ankiweb.net/account/terms) require add-ons to be AGPL-3.0 or
+compatible and assume AGPL-3.0 when none is stated. That is the weakest source: the addon may state a license
+somewhere these sources do not look. `get_statistics` `group_by=license` counts it under `AGPL-3.0`; `license_source`
+tells the two apart. Snapshots built before dataset 2.2 have `license` null there instead, which is not proof that
+the addon has no license. `github.license` is what GitHub detects in the repo, `NOASSERTION` for a license file GitHub
 cannot identify. `get_addon_packages` shows each package's own license, which can differ from the repo's.
 
 ## Malware scan

@@ -107,6 +107,24 @@ def test_license_columns(duckdb_repository: DuckDbAddonRepository, snapshot: dat
     assert result.rows == [expected]
 
 
+def test_authors_table(duckdb_repository: DuckDbAddonRepository) -> None:
+    assert "Table `authors`" in duckdb_repository.sql_schema()
+    columns = duckdb_repository.execute_readonly("SELECT * FROM authors LIMIT 1", None, 10, 5).columns
+    assert columns == ["author_id", "addon_count", "addon_ids", "forked_addon_count", "shared_item_count", "likes",
+                       "dislikes", "first_update", "last_update"]
+    joined = duckdb_repository.execute_readonly(
+        "SELECT au.author_id, au.addon_count, count(*), au.first_update, au.last_update FROM authors au "
+        "JOIN addons a ON a.author_id = au.author_id GROUP BY ALL ORDER BY au.addon_count DESC LIMIT 1", None, 10, 5)
+    assert joined.rows == [[KANJI, 3, 3, "2025-11-11", "2026-09-20"]]
+
+
+# A snapshot without authors.parquet has an empty, typed table, so the same SQL binds on every snapshot.
+def test_authors_table_missing(duckdb_repository: DuckDbAddonRepository) -> None:
+    old = duckdb_repository.execute_readonly(
+        "SELECT count(*), sum(likes), max(last_update), max(len(addon_ids)) FROM authors", OLD, 10, 5)
+    assert old.rows == [[0, None, None, None]]
+
+
 def test_anki_versions_release_date_column(duckdb_repository: DuckDbAddonRepository) -> None:
     latest = duckdb_repository.execute_readonly(
         "SELECT release_date FROM anki_versions ORDER BY point_version DESC LIMIT 1", None, 10, 5)

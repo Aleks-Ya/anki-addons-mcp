@@ -17,6 +17,7 @@ see [Dataset notes](dataset-notes.md).
 | `find_similar_addons` | Find addons similar to a given one: shared wording, topics, AI tags, author, fork relation, copies or a shared GitHub repo |
 | `list_addons_by_author` | List the addons of a GitHub user, or of an AnkiWeb author by `author_id` or by any of their addons (`addon_id`) |
 | `top_addons` | Leaderboard by rating, likes, stars, forum posts or recency, optionally within one AI tag |
+| `top_authors` | Leaderboard of AnkiWeb authors by addon count (default), summed likes, approval of the summed votes (`rating`), items shared on AnkiWeb or newest update; each with the addon ids, fork count and update date range. Empty for snapshots without the dataset's `authors` table (see [Availability by snapshot](dataset-notes.md#availability-by-snapshot)) |
 
 These tools return compact addon cards. A card's `primary_language` is the main programming language of the newest
 package, else of the GitHub repo. A card's `ai_development` shows evidence of AI-assisted development: `tooling` lists
@@ -48,13 +49,13 @@ matched in the AnkiWeb description (e.g. `vibe-coded`); each appears only when f
 |---|---|
 | `get_addon_history` | Follow one addon's rating, likes, stars, update date and Anki version across snapshots |
 | `diff_snapshots` | See added, removed and updated addons and the biggest rating and star changes between two snapshots |
-| `get_statistics` | Count addons, optionally grouped by license (the resolved one, see [Licenses](dataset-notes.md#licenses)), every contained language (an addon counts once per language), the repo's or the package's main language, description language, AI tag, Anki version or its kind, update year, GitHub topic, AI markers |
+| `get_statistics` | Count addons, optionally grouped by license (the resolved one, see [Licenses](dataset-notes.md#licenses)) or its source (`license_source`), every contained language (an addon counts once per language), the repo's or the package's main language, description language, AI tag, Anki version or its kind, update year, GitHub topic, AI markers |
 
 ### Lookups
 
 | Tool | Use it to |
 |---|---|
-| `list_snapshots` | List the available snapshots: monthly ones plus the daily latest |
+| `list_snapshots` | List the available snapshots: monthly ones plus the daily latest, each with its `dataset_version` |
 | `list_tags` | List the AI tag vocabulary with descriptions and addon counts |
 | `list_anki_versions` | List the stable Anki releases of a snapshot, newest first, with release dates |
 
@@ -62,7 +63,7 @@ matched in the AnkiWeb description (e.g. `vibe-coded`); each appears only when f
 
 | Tool | Use it to |
 |---|---|
-| `query_sql` | Run one sandboxed DuckDB `SELECT` over the tables `addons`, `tags`, `anki_versions`, `reviews` and `packages`, for questions the other tools cannot answer |
+| `query_sql` | Run one sandboxed DuckDB `SELECT` over the tables `addons`, `tags`, `anki_versions`, `reviews`, `packages` and `authors`, for questions the other tools cannot answer |
 
 `query_sql` is offered only by SQL-capable backends and can be turned off with `--no-sql`; results are capped
 (200 rows and 10 s by default, see [Configuration](configuration.md)). The tool description carries the table

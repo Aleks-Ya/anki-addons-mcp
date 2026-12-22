@@ -9,6 +9,7 @@ from anki_addons_mcp.domain.models import (
     NONE_GROUP,
     AddonLicense,
     AiDevelopment,
+    AuthorSummary,
     DuplicateEvidence,
     ForkEvidence,
     GroupField,
@@ -18,7 +19,7 @@ from anki_addons_mcp.domain.models import (
     VersionKind,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
 from tests.fixtures.dataset import (
     ALICE_ADDONS,
     ANKI_VERSIONS,
@@ -48,6 +49,7 @@ def test_list_snapshots(repository: AddonRepository) -> None:
     assert [s.latest for s in snapshots] == [False, True]
     assert snapshots[1].script_version == "9.9.9"
     assert snapshots[1].report_generation_date == "2026-10-01T09:30:27"
+    assert [s.dataset_version for s in snapshots] == ["2.0", "2.3"]
 
 
 def test_get_addon(repository: AddonRepository) -> None:
@@ -207,10 +209,11 @@ def test_addon_license(repository: AddonRepository) -> None:
     assert kanji.github is not None
     assert kanji.github.license == "NOASSERTION"
     assert occlusion.license == AddonLicense(spdx_id="GPL-3.0", source="github")
-    assert legacy.license is None
-    old_kanji = repository.get_addon(KANJI, OLD)
-    assert old_kanji is not None
+    assert legacy.license == AddonLicense(spdx_id="AGPL-3.0", source="ankiweb_terms")
+    old_kanji, old_legacy = repository.get_addons([KANJI, LEGACY], OLD)
     assert old_kanji.license == AddonLicense(spdx_id="MIT", source="readme")
+    # Built before dataset 2.2, which assumes the AnkiWeb terms' AGPL-3.0.
+    assert old_legacy.license is None
 
 
 def test_get_addon_missing(repository: AddonRepository) -> None:
@@ -540,8 +543,11 @@ def test_primary_language_filter_falls_back_to_github(repository: AddonRepositor
 
 
 def test_group_counts(repository: AddonRepository) -> None:
-    assert repository.group_counts(GroupField.LICENSE) == {
-        "MIT": 5, "GPL-3.0": 1, "AGPL-3.0": 1, NONE_GROUP: 1}
+    assert repository.group_counts(GroupField.LICENSE) == {"MIT": 5, "GPL-3.0": 1, "AGPL-3.0": 2}
+    assert repository.group_counts(GroupField.LICENSE_SOURCE) == {
+        "github": 5, "package_file": 1, "description": 1, "ankiweb_terms": 1}
+    assert repository.group_counts(GroupField.LICENSE_SOURCE, OLD) == {
+        "github": 4, "readme": 1, "description": 1, NONE_GROUP: 2}
     topics = repository.group_counts(GroupField.GITHUB_TOPIC)
     assert topics["kanji"] == 2
     assert topics[NONE_GROUP] == 2
@@ -600,6 +606,38 @@ def test_list_anki_versions(repository: AddonRepository) -> None:
     unknown = date(2000, 1, 1)
     with pytest.raises(SnapshotNotFound):
         repository.list_anki_versions(unknown)
+
+
+def test_list_authors(repository: AddonRepository) -> None:
+    alice = repository.list_authors(AuthorSort.ADDONS, 1)[0]
+    assert alice == AuthorSummary(author_id=KANJI, addon_count=3, addon_ids=ALICE_ADDONS, forked_addon_count=2,
+                                  shared_item_count=3, likes=181, dislikes=6, first_update="2025-11-11",
+                                  last_update="2026-09-20")
+    assert alice.approval == 0.9318
+
+
+@pytest.mark.parametrize(("sort", "expected"), [
+    (AuthorSort.ADDONS, [KANJI, OCCLUSION, HEATMAP, LEGACY, VIBE, NEW_ADDON]),
+    (AuthorSort.LIKES, [OCCLUSION, LEGACY, KANJI, HEATMAP, NEW_ADDON, VIBE]),
+    (AuthorSort.RATING, [OCCLUSION, KANJI, HEATMAP, NEW_ADDON, LEGACY, VIBE]),
+    (AuthorSort.SHARED_ITEMS, [KANJI, OCCLUSION, HEATMAP, LEGACY, VIBE, NEW_ADDON]),
+    (AuthorSort.RECENTLY_UPDATED, [VIBE, NEW_ADDON, KANJI, OCCLUSION, HEATMAP, LEGACY]),
+])
+def test_list_authors_sorted(repository: AddonRepository, sort: AuthorSort, expected: list[int]) -> None:
+    assert [a.author_id for a in repository.list_authors(sort, 10)] == expected
+    assert [a.author_id for a in repository.list_authors(sort, 2, LATEST)] == expected[:2]
+
+
+def test_list_authors_without_table(repository: AddonRepository) -> None:
+    assert repository.list_authors(AuthorSort.ADDONS, 10, OLD) == []
+    with pytest.raises(SnapshotNotFound):
+        repository.list_authors(AuthorSort.ADDONS, 10, date(2000, 1, 1))
+
+
+def test_adapters_return_identical_authors(memory_repository: InMemoryAddonRepository,
+                                           duckdb_repository: DuckDbAddonRepository) -> None:
+    for sort in AuthorSort:
+        assert duckdb_repository.list_authors(sort, 100) == memory_repository.list_authors(sort, 100)
 
 
 def test_ai_tags_on_cards_and_details(repository: AddonRepository) -> None:

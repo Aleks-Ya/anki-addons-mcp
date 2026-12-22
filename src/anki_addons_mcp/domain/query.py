@@ -17,6 +17,14 @@ class SortField(StrEnum):
     ANKI_VERSION = "anki_version"
 
 
+class AuthorSort(StrEnum):
+    ADDONS = "addons"
+    LIKES = "likes"
+    RATING = "rating"
+    SHARED_ITEMS = "shared_items"
+    RECENTLY_UPDATED = "recently_updated"
+
+
 class AddonFilters(BaseModel):
     addon_ids: list[int] | None = None
     min_rating: int | None = None

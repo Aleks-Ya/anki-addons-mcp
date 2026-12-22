@@ -48,7 +48,7 @@ To host your own instance, see [Configuration](docs/configuration.md#serve-over-
 ## What it can do
 
 - **Find addons**: full-text search and structured filters (rating, GitHub, language, Anki version, AI tags,
-  forks, copies, ...), similar addons, addons of an author, leaderboards.
+  forks, copies, ...), similar addons, addons of an author, leaderboards of addons and of authors.
 - **Inspect an addon**: the full record with its license, GitHub README, AnkiWeb description, user reviews, and
   what its `.ankiaddon` packages really ship, with their ClamAV scan result.
 - **Check compatibility** of addons with an Anki version, and list the real Anki releases.

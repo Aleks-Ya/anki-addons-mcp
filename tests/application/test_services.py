@@ -13,7 +13,7 @@ from anki_addons_mcp.application.snapshots import parse_snapshot
 from anki_addons_mcp.domain.compatibility import Support
 from anki_addons_mcp.domain.errors import AddonNotFound, InvalidQuery, SnapshotNotFound
 from anki_addons_mcp.domain.models import GroupField, TextKind, VersionKind, approval_score
-from anki_addons_mcp.domain.query import AddonFilters, ReviewQuery
+from anki_addons_mcp.domain.query import AddonFilters, AuthorSort, ReviewQuery
 from tests.fixtures.dataset import (
     ALICE_ADDONS,
     HEATMAP,
@@ -375,8 +375,8 @@ def test_statistics(services: Services) -> None:
     stats = services.stats.statistics(group_by=[GroupField.LICENSE], top_values=2)
     assert stats.snapshot == LATEST
     assert stats.aggregation.addon_number == 8
-    assert stats.groups[0].distinct_values == 4
-    assert stats.groups[0].counts == {"MIT": 5, "(none)": 1}
+    assert stats.groups[0].distinct_values == 3
+    assert stats.groups[0].counts == {"MIT": 5, "AGPL-3.0": 2}
 
 
 def test_sql_disabled_for_memory(services: Services) -> None:
@@ -400,6 +400,14 @@ def test_unknown_tag_is_rejected(services: Services) -> None:
         services.catalog.search("kanji", filters=unknown_exclude_tag)
     with pytest.raises(InvalidQuery):
         services.catalog.by_tag("nope")
+
+
+def test_top_authors(services: Services) -> None:
+    assert [a.author_id for a in services.catalog.top_authors(limit=2)] == [KANJI, OCCLUSION]
+    assert services.catalog.top_authors(AuthorSort.LIKES, 1)[0].author_id == OCCLUSION
+    assert services.catalog.top_authors(snapshot=OLD) == []
+    with pytest.raises(InvalidQuery):
+        services.catalog.top_authors(limit=0)
 
 
 def test_top_and_by_tag(services: Services) -> None:

@@ -21,7 +21,7 @@ from anki_addons_mcp.bootstrap import create_services
 from anki_addons_mcp.config import Settings
 from anki_addons_mcp.interface.mcp.server import build_server
 
-SQL_TABLES = ["addons", "tags", "anki_versions", "reviews", "packages"]
+SQL_TABLES = ["addons", "tags", "anki_versions", "reviews", "packages", "authors"]
 
 
 class CauseCapture(logging.Handler):
@@ -122,11 +122,13 @@ async def check_snapshot(checker: Checker, snapshot: str) -> None:
         await tool("list_addons_by_author", addon_id=ids[0], snapshot=snapshot)
     if addon.get("github_user"):
         await tool("list_addons_by_author", github_user=addon["github_user"], snapshot=snapshot)
-    await tool("get_statistics", group_by=["license", "primary_language", "package_language", "description_language",
+    await tool("get_statistics", group_by=["license", "license_source", "primary_language", "package_language", "description_language",
                                            "anki_version", "anki_version_kind", "update_year", "github_topic",
                                            "ai_declaration_marker", "ai_tooling_marker", "ai_tag"], snapshot=snapshot)
     for metric in ("rating", "likes", "stars", "forum_posts", "recently_updated"):
         await tool("top_addons", metric=metric, limit=3, snapshot=snapshot)
+    for metric in ("addons", "likes", "rating", "shared_items", "recently_updated"):
+        await tool("top_authors", metric=metric, limit=3, snapshot=snapshot)
     await tool("list_tags", snapshot=snapshot)
 
 

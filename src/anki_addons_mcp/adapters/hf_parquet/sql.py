@@ -77,11 +77,13 @@ FLAT_COLUMNS: list[tuple[str, str, str]] = [
      ("VARCHAR, main programming language: package.primary_language, else github_primary_language; NULL when "
       "neither is known; packages exist from 2026-11-01 on")),
     ("license", "license.spdx_id",
-     ("VARCHAR, the addon's license as an SPDX id (MIT, GPL-3.0, ...) from the first source naming one; NULL when "
-      "none does, which is not proof of no license")),
+     ("VARCHAR, the addon's license as an SPDX id (MIT, GPL-3.0, ...) from the first source naming one; 'AGPL-3.0' "
+      "with license_source 'ankiweb_terms' when none does, as the AnkiWeb terms assume it; NULL there in snapshots "
+      "built before that rule, which is not proof of no license")),
     ("license_source", "license.source",
      ("VARCHAR, where license comes from, strongest first: 'package_file', 'github', 'package_header' (.py headers; "
-      "many copy Anki's AGPL header), 'readme', 'description'; no package sources before 2026-11-01")),
+      "many copy Anki's AGPL header), 'readme', 'description', 'ankiweb_terms' (no source names one: AGPL-3.0 "
+      "assumed); no package sources before 2026-11-01")),
     ("has_github", "github IS NOT NULL", "BOOLEAN"),
     ("github_user", "github.user", "VARCHAR"),
     ("github_repo", "github.repo", "VARCHAR"),
@@ -231,6 +233,19 @@ PACKAGE_COLUMNS: list[tuple[str, str]] = [
     ("license_source", "VARCHAR, 'file' (root license file) or 'header' (root .py headers; weaker)"),
     ("license_file", "VARCHAR, root license file name, also when its text is not recognized"),
 ]
+AUTHORS_VIEW = "authors"
+AUTHOR_COLUMNS: list[tuple[str, str, str]] = [
+    ("author_id", "BIGINT", "the derived AnkiWeb author, addons.author_id: the smallest of addon_ids, an anonymous label"),
+    ("addon_count", "BIGINT", "the author's addons in the catalog"),
+    ("addon_ids", "BIGINT[]", "the author's addons (addons.id)"),
+    ("forked_addon_count", "BIGINT", "how many of them are forks (addons.forked_from is set)"),
+    ("shared_item_count", "BIGINT",
+     "everything the author shared on AnkiWeb, shared decks included: max(other_items_count) + 1, at least addon_count"),
+    ("likes", "BIGINT", "sum of the addons' likes"),
+    ("dislikes", "BIGINT", "sum of the addons' dislikes"),
+    ("first_update", "DATE", "oldest update_date of the addons"),
+    ("last_update", "DATE", "newest update_date of the addons"),
+]
 _DENIED_FUNCTIONS = frozenset({"getenv", "current_setting"})
 
 
@@ -254,6 +269,15 @@ def anki_versions_select(parquet_path: str | None) -> str:
     return f"SELECT version, point_version, release_date FROM read_parquet('{escaped}')"
 
 
+def authors_select(parquet_path: str | None) -> str:
+    if parquet_path is None:
+        nulls = ", ".join(f"NULL::{kind} AS {name}" for name, kind, _ in AUTHOR_COLUMNS)
+        return f"SELECT {nulls} WHERE false"
+    escaped = parquet_path.replace("'", "''")
+    columns = ", ".join(f"{name}::{kind} AS {name}" for name, kind, _ in AUTHOR_COLUMNS)
+    return f"SELECT {columns} FROM read_parquet('{escaped}')"
+
+
 def reviews_select(parquet_path: str) -> str:
     escaped = parquet_path.replace("'", "''")
     columns = ", ".join(f'"{name}"' for name, _ in REVIEW_COLUMNS)
@@ -273,6 +297,7 @@ def schema_description() -> str:
     version_lines = [f"- {name}: {desc}" for name, desc in ANKI_VERSION_COLUMNS]
     review_lines = [f"- {name}: {desc}" for name, desc in REVIEW_COLUMNS]
     package_lines = [f"- {name}: {desc}" for name, desc in PACKAGE_COLUMNS]
+    author_lines = [f"- {name}: {kind}, {desc}" for name, kind, desc in AUTHOR_COLUMNS]
     return (f"Table `{SQL_VIEW}` (one row per addon of the requested snapshot):\n" + "\n".join(lines)
             + f"\n\nTable `{TAGS_VIEW}` (the tag vocabulary of the snapshot, quote \"group\"):\n"
             + "\n".join(tag_lines)
@@ -285,7 +310,11 @@ def schema_description() -> str:
             + "\n".join(review_lines)
             + f"\n\nTable `{PACKAGES_VIEW}` (the .ankiaddon packages AnkiWeb serves, one row per addon branch; join on "
             f"{SQL_VIEW}.id = {PACKAGES_VIEW}.addon_id; empty in snapshots before 2026-11-01):\n"
-            + "\n".join(package_lines))
+            + "\n".join(package_lines)
+            + f"\n\nTable `{AUTHORS_VIEW}` (the AnkiWeb authors, one row per {SQL_VIEW}.author_id, most addons first; "
+            f"join on {SQL_VIEW}.author_id = {AUTHORS_VIEW}.author_id; empty in snapshots built without it: before "
+            "2026-11-01, and the monthly snapshots until a monthly release rebuilds them):\n"
+            + "\n".join(author_lines))
 
 
 def _walk(node: Any, ctes: set[str], tables: list[tuple[str, str, str]]) -> None:

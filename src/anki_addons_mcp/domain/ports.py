@@ -10,6 +10,7 @@ from anki_addons_mcp.domain.models import (
     AddonReviews,
     Aggregation,
     AnkiRelease,
+    AuthorSummary,
     GroupField,
     Page,
     SnapshotInfo,
@@ -17,7 +18,7 @@ from anki_addons_mcp.domain.models import (
     Tag,
     TextKind,
 )
-from anki_addons_mcp.domain.query import AddonQuery, ReviewQuery
+from anki_addons_mcp.domain.query import AddonQuery, AuthorSort, ReviewQuery
 
 
 class AddonRepository(ABC):
@@ -62,6 +63,11 @@ class AddonRepository(ABC):
 
     @abstractmethod
     def list_anki_versions(self, snapshot: date | None = None) -> list[AnkiRelease]: ...
+
+    @abstractmethod
+    def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
+        """AnkiWeb authors, best first by sort, then by author_id; empty for a snapshot without the authors table."""
+        ...
 
     @abstractmethod
     def get_documentation(self) -> str: ...

@@ -12,6 +12,7 @@ from anki_addons_mcp.domain.models import (
     AddonPackage,
     AddonReview,
     AnkiRelease,
+    AuthorSummary,
     LanguageBytes,
     ReviewVote,
     SnapshotInfo,
@@ -181,6 +182,9 @@ def addon(addon_id: int, title: str, *, rating: int = 0, likes: int = 0, dislike
     point_version, version_kind = _addons_list_version(anki_version)
     if license is None and github and github["license"] not in (None, "NOASSERTION"):
         license = (github["license"], "github")
+    if license is None:
+        # Dataset 2.2: no source names a license, so the AnkiWeb terms' AGPL-3.0 is assumed.
+        license = ("AGPL-3.0", "ankiweb_terms")
     group = author_addons or [addon_id]
     return {
         "id": addon_id,
@@ -374,6 +378,9 @@ def old_records() -> list[dict[str, Any]]:
         record["package"] = None
         # No packages, so no duplicates; repo sharing needs the authors. shared_with and manifest_path stay.
         record["duplicate_of"] = None
+        # Built before dataset 2.2: no license is assumed.
+        if record["license"]["source"] == "ankiweb_terms":
+            record["license"] = None
         if record["github"]:
             record["github"]["repo_sharing"] = None
             record["github"]["manifest"] = None
@@ -383,13 +390,42 @@ def old_records() -> list[dict[str, Any]]:
     return _link_relations(list(by_id.values()))
 
 
+def authors_of(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The authors table as the dataset derives it from the author groups: most addons first."""
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for record in records:
+        if record["author"]:
+            groups.setdefault(record["author"]["id"], []).append(record)
+    rows = []
+    for author_id, group in groups.items():
+        web = [r["anki_web"] for r in group]
+        updates = [date.fromisoformat(w["update_date"]) for w in web if w["update_date"]]
+        rows.append({
+            "author_id": author_id, "addon_count": len(group), "addon_ids": sorted(r["id"] for r in group),
+            "forked_addon_count": sum(1 for r in group if r["forked_from"]),
+            "shared_item_count": max(len(group), max(w["other_items_count"] for w in web) + 1),
+            "likes": sum(w["likes"] for w in web), "dislikes": sum(w["dislikes"] for w in web),
+            "first_update": min(updates, default=None), "last_update": max(updates, default=None),
+        })
+    return sorted(rows, key=lambda r: (-r["addon_count"], r["author_id"]))
+
+
+_AUTHOR_SCHEMA = pa.schema([("author_id", pa.int64()), ("addon_count", pa.int64()),
+                            ("addon_ids", pa.list_(pa.int64())), ("forked_addon_count", pa.int64()),
+                            ("shared_item_count", pa.int64()), ("likes", pa.int64()), ("dislikes", pa.int64()),
+                            ("first_update", pa.date32()), ("last_update", pa.date32())])
+# The dataset version each snapshot was built with: the OLD one before the license rule and the authors table.
+_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.3"}
+
+
 def _metadata(snapshot: date) -> dict[str, str]:
     return {"data_collection_date": snapshot.isoformat(),
-            "report_generation_date": f"{snapshot.isoformat()}T09:30:27", "script_version": "9.9.9"}
+            "report_generation_date": f"{snapshot.isoformat()}T09:30:27", "script_version": "9.9.9",
+            "dataset_version": _DATASET_VERSIONS[snapshot]}
 
 
 def _write_snapshot(folder: Path, records: list[dict[str, Any]], snapshot: date,
-                    anki_versions: list[AnkiRelease] | None = None) -> None:
+                    anki_versions: list[AnkiRelease] | None = None, with_authors: bool = False) -> None:
     (folder / "parquet").mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(records), folder / "parquet" / "data.parquet", compression="zstd")
     pq.write_table(pa.Table.from_pylist([t.model_dump() for t in TAGS]), folder / "parquet" / "tags.parquet")
@@ -402,12 +438,16 @@ def _write_snapshot(folder: Path, records: list[dict[str, Any]], snapshot: date,
     if anki_versions is not None:
         pq.write_table(pa.Table.from_pylist([r.model_dump() for r in anki_versions]),
                        folder / "parquet" / "anki_versions.parquet")
+    if with_authors:
+        pq.write_table(pa.Table.from_pylist(authors_of(records), schema=_AUTHOR_SCHEMA),
+                       folder / "parquet" / "authors.parquet")
     (folder / "metadata.json").write_text(json.dumps(_metadata(snapshot)))
 
 
 def write_dataset(root: Path) -> Path:
-    _write_snapshot(root / "latest", latest_records(), LATEST, ANKI_VERSIONS)
-    _write_snapshot(root / "history" / LATEST.isoformat(), latest_records(), LATEST, ANKI_VERSIONS)
+    _write_snapshot(root / "latest", latest_records(), LATEST, ANKI_VERSIONS, with_authors=True)
+    _write_snapshot(root / "history" / LATEST.isoformat(), latest_records(), LATEST, ANKI_VERSIONS, with_authors=True)
+    # Like history/ until a monthly release rebuilds it: no authors table.
     _write_snapshot(root / "history" / OLD.isoformat(), old_records(), OLD)
     (root / "README.md").write_text("# Test dataset card\n")
     return root
@@ -446,3 +486,7 @@ def domain_reviews() -> dict[date, dict[int, list[AddonReview]]]:
 
 def domain_packages() -> dict[date, dict[int, list[AddonPackage]]]:
     return {d: packages_at(d) for d in (OLD, LATEST)}
+
+
+def domain_authors() -> dict[date, list[AuthorSummary]]:
+    return {LATEST: [AuthorSummary.model_validate(row) for row in authors_of(latest_records())]}

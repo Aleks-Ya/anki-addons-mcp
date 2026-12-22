@@ -19,12 +19,14 @@ SHARED_REPO_DESCRIPTION = ("All repo-level fields (stars, issues, commits, relea
                            "count each repo once before summing them.")
 GITHUB_ACTIVITY_NULL = "Null in snapshots before 2026-11-01 and when GitHub gave no answer at collection time."
 LICENSE_DESCRIPTION = ("The addon's license as an SPDX id (MIT, GPL-3.0, ...), from the first source that names one; "
-                       "null when none does, which is not proof that the addon has no license")
+                       "AGPL-3.0 with source 'ankiweb_terms' when none does, as the AnkiWeb terms assume it; null "
+                       "there in snapshots built before that rule, which is not proof that the addon has no license")
 LICENSE_SOURCE_DESCRIPTION = (
     "Where the license comes from, strongest first: 'package_file' (license file in the package), 'github' (the "
     "repo's license), 'package_header' (license headers of the package's .py files; many copy Anki's AGPL header), "
-    "'readme' (License section of the README), 'description' (named in the AnkiWeb description, possibly a library's). "
-    "Snapshots before 2026-11-01 have no package sources")
+    "'readme' (License section of the README), 'description' (named in the AnkiWeb description, possibly a library's), "
+    "'ankiweb_terms' (no source names a license, so AGPL-3.0 as the AnkiWeb terms assume; the addon may state "
+    "another one where these sources do not look). Snapshots before 2026-11-01 have no package sources")
 PACKAGE_LICENSE_DESCRIPTION = ("The package's own license as an SPDX id; may differ from the GitHub repo's, as the repo "
                                "and the uploaded package are separate")
 PACKAGE_LICENSE_SOURCE_DESCRIPTION = ("'file' (license file at the package root) or 'header' (license most root .py "
@@ -294,6 +296,29 @@ class AuthorInfo(BaseModel):
     addon_count: int = Field(description="Number of the author's addons in the snapshot")
 
 
+class AuthorSummary(BaseModel):
+    author_id: int = Field(description=AUTHOR_ID_DESCRIPTION)
+    addon_count: int = Field(description="The author's addons in the catalog")
+    addon_ids: list[int] = Field(description="The author's addons; list_addons_by_author(author_id) gives their cards")
+    forked_addon_count: int = Field(description="How many of the author's addons are forks of another addon")
+    shared_item_count: int = Field(description="Everything the author shared on AnkiWeb, shared decks included; at "
+                                               "least addon_count")
+    likes: int = Field(description="AnkiWeb likes of the author's addons, summed")
+    dislikes: int = Field(description="AnkiWeb dislikes of the author's addons, summed")
+    first_update: str | None = Field(default=None, description="Oldest AnkiWeb update date of the author's addons")
+    last_update: str | None = Field(default=None, description="Newest AnkiWeb update date of the author's addons")
+
+    @field_validator("first_update", "last_update", mode="before")
+    @classmethod
+    def _iso_date(cls, value: Any) -> Any:
+        return value.isoformat() if isinstance(value, date) else value
+
+    @computed_field(description=("Share of likes among the summed votes, as the 95% Wilson lower bound (0..1); "
+                                 "top_authors metric=rating sorts by it"))
+    def approval(self) -> float:
+        return round(approval_score(self.likes, self.dislikes), 4)
+
+
 class AddonLicense(BaseModel):
     spdx_id: str = Field(description="SPDX id as GitHub names it, e.g. MIT, GPL-3.0, AGPL-3.0")
     source: str | None = Field(
@@ -535,6 +560,9 @@ class SnapshotInfo(BaseModel):
     report_generation_date: str | None = Field(
         default=None, description="ISO timestamp as the dataset writes it, with no timezone")
     script_version: str | None = None
+    dataset_version: str | None = Field(
+        default=None, description="Schema version of the snapshot's data. A daily latest snapshot can be newer than the "
+                                  "monthly ones until the next monthly release rebuilds them")
 
 
 class Aggregation(BaseModel):
@@ -566,6 +594,7 @@ class TextKind(StrEnum):
 
 class GroupField(StrEnum):
     LICENSE = "license"
+    LICENSE_SOURCE = "license_source"
     LANGUAGE = "language"
     PRIMARY_LANGUAGE = "primary_language"
     PACKAGE_LANGUAGE = "package_language"

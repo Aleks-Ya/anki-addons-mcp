@@ -17,6 +17,7 @@ TAGS_FILE = "parquet/tags.parquet"
 ANKI_VERSIONS_FILE = "parquet/anki_versions.parquet"
 REVIEWS_FILE = "parquet/reviews.parquet"
 PACKAGES_FILE = "parquet/packages.parquet"
+AUTHORS_FILE = "parquet/authors.parquet"
 PACKAGES_DIR = "packages"
 METADATA_FILE = "metadata.json"
 README_FILE = "README.md"
@@ -50,6 +51,10 @@ class DatasetSource(Protocol):
         """None for a snapshot collected before the dataset published the table."""
         ...
 
+    def authors_file(self, snapshot: date) -> Path | None:
+        """None for a snapshot built before the dataset published the table (history/ until a monthly release)."""
+        ...
+
     def readme(self) -> str | None: ...
 
     def prune(self, keep: set[str]) -> None:
@@ -63,6 +68,7 @@ def _info(raw: dict[str, Any], snapshot: date, latest: bool) -> SnapshotInfo:
         latest=latest,
         report_generation_date=raw.get("report_generation_date") or None,
         script_version=raw.get("script_version"),
+        dataset_version=raw.get("dataset_version"),
     )
 
 
@@ -166,7 +172,13 @@ class LocalDatasetSource(_BaseSource):
         return None
 
     def anki_versions_file(self, snapshot: date) -> Path | None:
-        path = self._root / self._snapshot_relative(snapshot, ANKI_VERSIONS_FILE)
+        return self._optional_file(snapshot, ANKI_VERSIONS_FILE)
+
+    def authors_file(self, snapshot: date) -> Path | None:
+        return self._optional_file(snapshot, AUTHORS_FILE)
+
+    def _optional_file(self, snapshot: date, file: str) -> Path | None:
+        path = self._root / self._snapshot_relative(snapshot, file)
         return path if path.is_file() else None
 
     def readme(self) -> str | None:
@@ -252,13 +264,19 @@ class HfDatasetSource(_BaseSource):
                           revision=self._sha)
 
     def anki_versions_file(self, snapshot: date) -> Path | None:
+        return self._optional_file(snapshot, ANKI_VERSIONS_FILE)
+
+    def authors_file(self, snapshot: date) -> Path | None:
+        return self._optional_file(snapshot, AUTHORS_FILE)
+
+    def _optional_file(self, snapshot: date, file: str) -> Path | None:
         from huggingface_hub.errors import EntryNotFoundError
 
-        relative = self._snapshot_relative(snapshot, ANKI_VERSIONS_FILE)
+        relative = self._snapshot_relative(snapshot, file)
         try:
             return self._download(relative)
         except EntryNotFoundError:
-            log.info("Snapshot %s has no %s", snapshot, ANKI_VERSIONS_FILE)
+            log.info("Snapshot %s has no %s", snapshot, file)
             return None
 
     def readme(self) -> str | None:

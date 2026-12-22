@@ -18,8 +18,8 @@ pytestmark = pytest.mark.anyio
 EXPECTED_TOOLS = {
     "search_addons", "filter_addons", "get_addon", "get_addon_readme", "get_addon_description",
     "check_compatibility", "assess_maintenance", "compare_forks", "find_similar_addons", "list_addons_by_author",
-    "get_addon_history", "diff_snapshots", "get_statistics", "top_addons", "list_snapshots", "list_tags",
-    "list_anki_versions", "get_addon_reviews", "get_addon_packages",
+    "get_addon_history", "diff_snapshots", "get_statistics", "top_addons", "top_authors", "list_snapshots",
+    "list_tags", "list_anki_versions", "get_addon_reviews", "get_addon_packages",
 }
 EXPECTED_PROMPTS = {
     "find_addon_for_task", "compare_addons", "addon_health_report", "upgrade_readiness",
@@ -86,6 +86,7 @@ async def test_output_schemas_are_portable(client: Client) -> None:
 async def test_list_snapshots_keeps_the_timestamp_as_published(client: Client) -> None:
     snapshots = (await call(client, "list_snapshots"))["result"]
     assert snapshots[1]["report_generation_date"] == "2026-10-01T09:30:27"
+    assert [s["dataset_version"] for s in snapshots] == ["2.0", "2.3"]
 
 
 async def test_lists_prompts_and_resources(client: Client) -> None:
@@ -322,6 +323,19 @@ async def test_statistics_top_similar_author(client: Client) -> None:
     assert similar["result"][0]["card"]["id"] == NO_GITHUB
     author = await call(client, "list_addons_by_author", github_user="alice")
     assert author["total"] == 2
+
+
+async def test_top_authors(client: Client) -> None:
+    authors = (await call(client, "top_authors", limit=2))["result"]
+    assert [a["author_id"] for a in authors] == [KANJI, OCCLUSION]
+    assert authors[0]["addon_ids"] == [KANJI, NO_GITHUB, SAME_AUTHOR]
+    assert authors[0]["approval"] == 0.9318
+    assert authors[0]["last_update"] == "2026-09-20"
+    by_recency = (await call(client, "top_authors", metric="recently_updated", limit=1))["result"]
+    assert by_recency[0]["author_id"] == VIBE
+    assert (await call(client, "top_authors", snapshot=OLD.isoformat()))["result"] == []
+    stats = await call(client, "get_statistics", group_by=["license_source"])
+    assert stats["groups"][0]["counts"]["ankiweb_terms"] == 1
 
 
 async def test_list_addons_by_ankiweb_author(client: Client) -> None:

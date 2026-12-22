@@ -11,6 +11,8 @@ from anki_addons_mcp.adapters.hf_parquet.mapping import CARD_COLUMNS, row_to_car
 from anki_addons_mcp.adapters.hf_parquet.source import DatasetSource
 from anki_addons_mcp.adapters.hf_parquet.sql import (
     ANKI_VERSIONS_VIEW,
+    AUTHOR_COLUMNS,
+    AUTHORS_VIEW,
     FLAT_COLUMNS,
     HELPER_COLUMNS,
     PACKAGE_COLUMNS,
@@ -21,6 +23,7 @@ from anki_addons_mcp.adapters.hf_parquet.sql import (
     SQL_VIEW,
     TAGS_VIEW,
     anki_versions_select,
+    authors_select,
     flat_select,
     json_safe,
     packages_select,
@@ -41,6 +44,7 @@ from anki_addons_mcp.domain.models import (
     AddonReviews,
     Aggregation,
     AnkiRelease,
+    AuthorSummary,
     GroupField,
     Page,
     SnapshotInfo,
@@ -49,7 +53,7 @@ from anki_addons_mcp.domain.models import (
     TextKind,
 )
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, ReviewQuery, SortField
+from anki_addons_mcp.domain.query import AddonFilters, AddonQuery, AuthorSort, ReviewQuery, SortField
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +83,14 @@ _SORT_EXPR = {
     SortField.ANKI_VERSION: "anki_point_version",
 }
 
+_AUTHOR_SORT = {
+    AuthorSort.ADDONS: "addon_count",
+    AuthorSort.LIKES: "likes",
+    AuthorSort.RATING: _APPROVAL,
+    AuthorSort.SHARED_ITEMS: "shared_item_count",
+    AuthorSort.RECENTLY_UPDATED: "last_update",
+}
+
 # Every language of the GitHub repo or the newest package, each once; mirrors AddonDetails.languages.
 _LANGUAGES = ("list_distinct(list_filter("
               "list_transform(coalesce(github_language_bytes, []), lambda x: x.name) || [github_primary_language] "
@@ -87,6 +99,7 @@ _LANGUAGES = ("list_distinct(list_filter("
 
 _SCALAR_GROUPS = {
     GroupField.LICENSE: "license",
+    GroupField.LICENSE_SOURCE: "license_source",
     GroupField.PRIMARY_LANGUAGE: "github_primary_language",
     GroupField.PACKAGE_LANGUAGE: "package.primary_language",
     GroupField.DESCRIPTION_LANGUAGE: "description_language",
@@ -281,6 +294,13 @@ class _State:
             return anki_versions_select(str(path) if path else None)
 
         return self._table("anki_versions", snapshot, select)
+
+    def author_table(self, snapshot: date | None) -> str:
+        def select(resolved: date) -> str:
+            path = self.source.authors_file(resolved)
+            return authors_select(str(path) if path else None)
+
+        return self._table("authors", snapshot, select)
 
     def review_table(self, snapshot: date | None) -> str:
         return self._table("reviews", snapshot, lambda d: reviews_select(str(self.source.reviews_file(d))))
@@ -508,6 +528,18 @@ class DuckDbAddonRepository(AddonRepository):
         finally:
             cursor.close()
 
+    def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
+        state = self._current()
+        table = state.author_table(snapshot)
+        columns = ", ".join(name for name, _, _ in AUTHOR_COLUMNS)
+        cursor = state.cursor()
+        try:
+            cursor.execute(f"SELECT {columns} FROM {table} ORDER BY {_AUTHOR_SORT[sort]} DESC NULLS LAST, author_id "
+                           "LIMIT ?", [limit])
+            return [AuthorSummary.model_validate(row) for row in _dicts(cursor)]
+        finally:
+            cursor.close()
+
     def get_documentation(self) -> str:
         return self._current().source.readme() or "Anki addons dataset (no dataset card available)."
 
@@ -521,10 +553,12 @@ class DuckDbAddonRepository(AddonRepository):
         anki_version_table = state.anki_version_table(snapshot)
         review_table = state.review_table(snapshot)
         package_table = state.package_table(snapshot)
+        author_table = state.author_table(snapshot)
         cursor = state.cursor()
         timer = threading.Timer(timeout_seconds, cursor.interrupt)
         try:
-            validate_readonly_select(cursor, sql, {SQL_VIEW, TAGS_VIEW, ANKI_VERSIONS_VIEW, REVIEWS_VIEW, PACKAGES_VIEW})
+            validate_readonly_select(cursor, sql, {SQL_VIEW, TAGS_VIEW, ANKI_VERSIONS_VIEW, REVIEWS_VIEW, PACKAGES_VIEW,
+                                                   AUTHORS_VIEW})
             helpers = ", ".join(HELPER_COLUMNS)
             cursor.execute(f"CREATE OR REPLACE TEMP VIEW {SQL_VIEW} AS SELECT * EXCLUDE ({helpers}) FROM {relation}")
             cursor.execute(f"CREATE OR REPLACE TEMP VIEW {TAGS_VIEW} AS SELECT * FROM {tag_table}")
@@ -532,6 +566,7 @@ class DuckDbAddonRepository(AddonRepository):
             cursor.execute(f"CREATE OR REPLACE TEMP VIEW {REVIEWS_VIEW} AS "
                            f"SELECT * EXCLUDE ({REVIEW_SEQ}) FROM {review_table}")
             cursor.execute(f"CREATE OR REPLACE TEMP VIEW {PACKAGES_VIEW} AS SELECT * FROM {package_table}")
+            cursor.execute(f"CREATE OR REPLACE TEMP VIEW {AUTHORS_VIEW} AS SELECT * FROM {author_table}")
             timer.start()
             try:
                 cursor.execute(sql)

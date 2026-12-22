@@ -260,8 +260,19 @@ def cmd_coverage(target: Revision) -> None:
     print(f"{total} column(s) not read. The match is a heuristic: confirm by reading the code.")
 
 
+def _older_minor(version: str, latest_version: str | None) -> bool:
+    """Same MAJOR, older MINOR: a history/ snapshot that only the next monthly release rebuilds (versioning.md)."""
+    try:
+        major, minor = (int(x) for x in version.split("."))
+        latest_major, latest_minor = (int(x) for x in str(latest_version).split("."))
+    except ValueError:
+        return False
+    return major == latest_major and minor < latest_minor
+
+
 def cmd_checks(base: Revision, target: Revision) -> int:
     issues: list[str] = []
+    notes: list[str] = []
 
     def issue(text: str) -> None:
         issues.append(text)
@@ -269,18 +280,29 @@ def cmd_checks(base: Revision, target: Revision) -> int:
     tag = parse_tag(target.name)
     versions = {s: str(m.get("dataset_version")) for s, m in target.metadata.items()}
     latest_version = versions.get(LATEST)
+    # A daily update rebuilds only latest/, so history/ can lag it by MINOR versions: it may lack what they added.
+    lagging = {s for s in target.history if s in versions and _older_minor(versions[s], latest_version)}
     for snapshot in [LATEST, *target.history]:
         if snapshot not in target.metadata:
             issue(f"{snapshot}/metadata.json is missing")
         elif "dataset_version" not in target.metadata[snapshot]:
             issue(f"{snapshot}/metadata.json has no dataset_version")
-        elif versions[snapshot] != latest_version:
+        elif versions[snapshot] != latest_version and snapshot not in lagging:
             issue(f"{snapshot}/metadata.json says dataset_version {versions[snapshot]}, latest/ says {latest_version}")
+    if lagging:
+        by_version: dict[str, list[str]] = defaultdict(list)
+        for snapshot in sorted(lagging):
+            by_version[versions[snapshot]].append(snapshot)
+        for version, snapshots in sorted(by_version.items()):
+            notes.append(f"{len(snapshots)} history snapshot(s) ({snapshots[0]} .. {snapshots[-1]}) are on dataset_version "
+                         f"{version}, latest/ on {latest_version}: not rebuilt since, until the next monthly release "
+                         "(versioning.md); they may lack the tables, columns and values added since")
     if tag and latest_version and tag.dataset_version != latest_version:
         issue(f"tag {target.name} names dataset_version {tag.dataset_version}, latest/metadata.json says "
               f"{latest_version}")
 
-    missing_tables = {s: target.tables - set(t) for s, t in target.schemas.items() if target.tables - set(t)}
+    missing_tables = {s: target.tables - set(t) for s, t in target.schemas.items()
+                      if target.tables - set(t) and s not in lagging}
     for snapshot, tables in sorted(missing_tables.items()):
         issue(f"snapshot {snapshot} lacks the table(s) {', '.join(sorted(tables))} that latest/ has")
 
@@ -321,13 +343,19 @@ def cmd_checks(base: Revision, target: Revision) -> int:
                 issue(f"latest/{table}.parquet disagrees with schema.json at v{script}:\n    " + "\n    ".join(lines))
 
     for table, diverging in sorted(snapshot_divergence(target).items()):
-        names = sorted(diverging)
+        # A lagging snapshot may lack columns latest/ has; anything else is still a divergence.
+        names = sorted(s for s, diff in diverging.items()
+                       if s not in lagging or diff.added or diff.retyped)
+        if not names:
+            continue
         issue(f"{table}.parquet in {len(names)} snapshot(s) ({names[0]} .. {names[-1]}) has another schema than "
               "latest/, though one revision should share one schema (run `schema` for the columns)")
     for column, snapshots in sorted(null_typed(target).items()):
         issue(f"{column} has the Arrow null type (no type) in {len(snapshots)} snapshot(s): {', '.join(snapshots)}")
 
     section(f"Dataset checks of {target.name}")
+    for text in notes:
+        print(f"NOTE: {text}")
     for number, text in enumerate(issues, 1):
         print(f"DATASET ISSUE {number}: {text}")
     print(f"{len(issues)} dataset issue(s)" if issues else "No dataset issues found")
