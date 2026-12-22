@@ -8,6 +8,11 @@ MAX_GITHUB_USERS = 3
 FALLBACK_PREFIX = "author of "
 
 
+def _spelling(counts: Counter[str]) -> str:
+    """The spelling most addons use; ties go to the lexicographically smaller one."""
+    return min(counts, key=lambda s: (-counts[s], s))
+
+
 def _github_users(addons: list[AddonDetails]) -> list[str]:
     """GitHub owners of the author's addons, most addons first, at most MAX_GITHUB_USERS. A repo shared with another
     author's addon is left out: its owner may be that author. Owners differing in case are one owner, spelled as
@@ -17,7 +22,7 @@ def _github_users(addons: list[AddonDetails]) -> list[str]:
         github = details.github
         if github and github.user and github.repo_sharing != RepoSharing.CROSS_AUTHOR:
             spellings[github.user.lower()][github.user] += 1
-    owners = [(sum(c.values()), min(c, key=lambda s: (-c[s], s))) for c in spellings.values()]
+    owners = [(sum(c.values()), _spelling(c)) for c in spellings.values()]
     return [spelling for _, spelling in sorted(owners, key=lambda o: (-o[0], o[1]))][:MAX_GITHUB_USERS]
 
 

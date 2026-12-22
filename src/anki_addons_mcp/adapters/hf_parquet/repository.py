@@ -119,8 +119,10 @@ SELECT agg.author_id, coalesce(owners.github_users, []) AS github_users,
        addon_count, likes, last_update
 FROM agg LEFT JOIN owners USING (author_id)
 """
+_AND = " AND "
 
-# One key per GitHub repo: addons sharing a repo list each other in github_shared_with.
+
+_AND = " AND "
 _REPO_KEY = "CASE WHEN has_github THEN least(id, coalesce(list_min(github_shared_with), id)) END"
 
 _GROUP_METRIC = {
@@ -460,7 +462,7 @@ class DuckDbAddonRepository(AddonRepository):
                 score_expr = "NULLIF(" + " + ".join(f"CAST(contains({haystack}, ?) AS DOUBLE)" for _ in terms) + ", 0)"
                 score_params = terms
             clauses.append("score IS NOT NULL")
-        where = " AND ".join(clauses) or "true"
+        where = _AND.join(clauses) or "true"
         order = (f"{_SORT_EXPR[query.effective_sort()]} {'DESC' if query.descending else 'ASC'} NULLS LAST, id")
         base = (f"WITH base AS (SELECT r.*, ai.name AS author_name, {score_expr} AS score FROM {{rel}} r "
                 "LEFT JOIN {ai} ai ON ai.author_id = r.author_id) "
@@ -514,7 +516,7 @@ class DuckDbAddonRepository(AddonRepository):
         if contains is not None:
             filters.append("contains(lower(concat_ws(' ', text, author_reply)), ?)")
             params.append(contains)
-        matching = " AND ".join(filters) or "true"
+        matching = _AND.join(filters) or "true"
         cursor = state.cursor()
         try:
             cursor.execute(f"SELECT count(*) FILTER (WHERE {matching}) AS total, "
@@ -607,7 +609,7 @@ class DuckDbAddonRepository(AddonRepository):
     def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
         resolved = snapshot or self._current().source.latest_date()
         clauses, params = _filters_sql(query.filters)
-        where = " AND ".join(clauses) or "true"
+        where = _AND.join(clauses) or "true"
         values = (f"[CAST({_SCALAR_GROUPS[query.by]} AS VARCHAR)]" if query.by in _SCALAR_GROUPS
                   else _LIST_GROUPS[query.by])
         keys = f"coalesce(list_filter(list_distinct({values}), lambda x: coalesce(x, '') <> ''), [])"

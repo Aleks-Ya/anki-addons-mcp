@@ -647,11 +647,15 @@ STATUS_LABELS = {
 
 
 def fork_status(is_fork: bool, has_forks: bool) -> str:
-    return "fork" if is_fork else "has_forks" if has_forks else "standalone"
+    if is_fork:
+        return "fork"
+    return "has_forks" if has_forks else "standalone"
 
 
 def copy_status(is_copy: bool, has_copies: bool) -> str:
-    return "copy" if is_copy else "has_copies" if has_copies else "unique"
+    if is_copy:
+        return "copy"
+    return "has_copies" if has_copies else "unique"
 
 
 class GroupExample(BaseModel):
