@@ -121,8 +121,7 @@ FROM agg LEFT JOIN owners USING (author_id)
 """
 _AND = " AND "
 
-
-_AND = " AND "
+# One key per GitHub repo: addons sharing a repo list each other in github_shared_with.
 _REPO_KEY = "CASE WHEN has_github THEN least(id, coalesce(list_min(github_shared_with), id)) END"
 
 _GROUP_METRIC = {
