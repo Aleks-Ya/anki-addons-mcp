@@ -4,8 +4,10 @@ from collections.abc import Iterable
 
 from anki_addons_mcp.domain.models import AddonDetails, AuthorInfo, RepoSharing
 
-MAX_GITHUB_USERS = 3
+MAX_USERS = 3
 FALLBACK_PREFIX = "author of "
+# Topic sources that make the topic the author's own: the AnkiWeb Contact Author link, or set by hand.
+RELIABLE_TOPIC_SOURCES = frozenset({"contact_author", "override"})
 
 
 def _spelling(counts: Counter[str]) -> str:
@@ -13,17 +15,28 @@ def _spelling(counts: Counter[str]) -> str:
     return min(counts, key=lambda s: (-counts[s], s))
 
 
-def _github_users(addons: list[AddonDetails]) -> list[str]:
-    """GitHub owners of the author's addons, most addons first, at most MAX_GITHUB_USERS. A repo shared with another
-    author's addon is left out: its owner may be that author. Owners differing in case are one owner, spelled as
-    most of its addons spell it."""
+def _ranked(users: Iterable[str]) -> list[str]:
+    """Users by the number of addons, most first, at most MAX_USERS. Users differing in case are one user, spelled as
+    most of their addons spell it."""
     spellings: dict[str, Counter[str]] = defaultdict(Counter)
-    for details in addons:
-        github = details.github
-        if github and github.user and github.repo_sharing != RepoSharing.CROSS_AUTHOR:
-            spellings[github.user.lower()][github.user] += 1
-    owners = [(sum(c.values()), _spelling(c)) for c in spellings.values()]
-    return [spelling for _, spelling in sorted(owners, key=lambda o: (-o[0], o[1]))][:MAX_GITHUB_USERS]
+    for user in users:
+        spellings[user.lower()][user] += 1
+    ranked = [(sum(c.values()), _spelling(c)) for c in spellings.values()]
+    return [spelling for _, spelling in sorted(ranked, key=lambda r: (-r[0], r[1]))][:MAX_USERS]
+
+
+def _github_users(addons: list[AddonDetails]) -> list[str]:
+    """GitHub owners of the author's addons. A repo shared with another author's addon is left out: its owner may be
+    that author."""
+    return _ranked(d.github.user for d in addons
+                   if d.github and d.github.user and d.github.repo_sharing != RepoSharing.CROSS_AUTHOR)
+
+
+def _forum_users(addons: list[AddonDetails]) -> list[str]:
+    """Anki Forum users who opened the author's support topics. Only reliable topics count: others may have been
+    opened by a user, e.g. to report a problem."""
+    return _ranked(d.forum.created_by for d in addons
+                   if d.forum and d.forum.created_by and d.forum.topic_source in RELIABLE_TOPIC_SOURCES)
 
 
 def author_infos(addons: Iterable[AddonDetails]) -> dict[int, AuthorInfo]:
@@ -34,11 +47,13 @@ def author_infos(addons: Iterable[AddonDetails]) -> dict[int, AuthorInfo]:
             groups[details.author.id].append(details)
     result = {}
     for author_id, group in groups.items():
-        users = _github_users(group)
+        github_users = _github_users(group)
+        forum_users = _forum_users(group)
         best = min(group, key=lambda d: (-d.anki_web.likes, d.id))
         updates = [d.anki_web.update_date for d in group if d.anki_web.update_date]
         result[author_id] = AuthorInfo(
             id=author_id, addon_count=len(group),
-            name=", ".join(users) if users else FALLBACK_PREFIX + best.anki_web.title,
-            github_users=users, likes=sum(d.anki_web.likes for d in group), last_update=max(updates, default=None))
+            name=", ".join(github_users or forum_users) or FALLBACK_PREFIX + best.anki_web.title,
+            github_users=github_users, forum_users=forum_users, likes=sum(d.anki_web.likes for d in group),
+            last_update=max(updates, default=None))
     return result

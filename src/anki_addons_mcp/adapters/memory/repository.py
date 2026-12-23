@@ -429,7 +429,8 @@ class InMemoryAddonRepository(AddonRepository):
         self._data(key)
         metric = _AUTHOR_SORT[sort]
         infos = self._authors_info[key]
-        summaries = [a.model_copy(update={"name": infos[a.id].name, "github_users": infos[a.id].github_users})
+        summaries = [a.model_copy(update={"name": infos[a.id].name, "github_users": infos[a.id].github_users,
+                                           "forum_users": infos[a.id].forum_users})
                      if a.id in infos else a for a in self._authors.get(key, [])]
         by_id = sorted(summaries, key=lambda a: a.id)
         known = sorted((a for a in by_id if metric(a) is not None), key=metric, reverse=True)

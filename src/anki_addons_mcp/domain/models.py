@@ -296,8 +296,9 @@ class AiInfo(BaseModel):
 
 
 AUTHOR_NAME_DESCRIPTION = (
-    "Display name of the derived AnkiWeb author: the GitHub owners of the author's addons (AnkiWeb shows no author "
-    "names), else 'author of <title of the author's most-liked addon>'")
+    "Display name of the derived AnkiWeb author (AnkiWeb shows no author names): the GitHub owners of the author's "
+    "addons, else the Anki Forum users who opened the author's support topics (forum_users), else "
+    "'author of <title of the author's most-liked addon>'")
 
 
 class AuthorInfo(BaseModel):
@@ -306,6 +307,11 @@ class AuthorInfo(BaseModel):
     github_users: list[str] = Field(
         default_factory=list, description="GitHub owners of the author's addons, most addons first (at most 3); a "
                                           "repo shared with another author's addon does not count")
+    forum_users: list[str] = Field(
+        default_factory=list, description="Anki Forum users who opened the support topics of the author's addons, "
+                                          "most addons first (at most 3); only topics from the AnkiWeb Contact "
+                                          "Author link or set by hand count. Not GitHub logins: don't pass them as "
+                                          "github_user")
     addon_count: int = Field(description="Number of the author's addons in the snapshot")
     likes: int = Field(default=0, description="AnkiWeb likes of the author's addons, summed")
     last_update: str | None = Field(default=None, description="Newest AnkiWeb update date of the author's addons")

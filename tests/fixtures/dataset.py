@@ -347,8 +347,9 @@ def latest_records() -> list[dict[str, Any]]:
               github=github("erin", "vibe-deck", stars=1, last_commit="2026-09-28T12:00:00", license="MIT",
                             ai_tooling=["claude-code", "agents-md"], topics=["deck"], repo_source="ai",
                             # Shared with another author's addon outside the fixture: erin is not a name for
-                            # VIBE's author, who falls back to the addon title.
-                            repo_sharing="cross_author", activity={"has_issues_enabled": False})),
+                            # VIBE's author, who is named by the forum user of the topic set by hand.
+                            repo_sharing="cross_author", activity={"has_issues_enabled": False}),
+              forum=forum(44, 2, topic_source="override", created_by="VibeDev")),
         addon(NEW_ADDON, "Kanji Quiz", rating=10, likes=10, update_date="2026-09-25", anki_version="25.02~",
               branches=[("25.02", "+")], description="Quiz yourself on kanji meanings.",
               ai_summary="Kanji meaning quiz.", ai_tags=["quiz", "dictionary"], forked_from=(KANJI, "github_fork"),

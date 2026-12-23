@@ -109,7 +109,7 @@ def test_text_truncation(services: Services) -> None:
 
 def test_top(services: Services) -> None:
     assert [c.id for c in services.catalog.top(TopMetric.STARS, 2).items] == [OCCLUSION, HEATMAP]
-    assert [c.id for c in services.catalog.top(TopMetric.FORUM_POSTS, 5).items] == [OCCLUSION, KANJI, NEW_ADDON]
+    assert [c.id for c in services.catalog.top(TopMetric.FORUM_POSTS, 5).items] == [OCCLUSION, KANJI, NEW_ADDON, VIBE]
     assert services.catalog.top(TopMetric.RECENTLY_UPDATED, 1).items[0].id == VIBE
 
 

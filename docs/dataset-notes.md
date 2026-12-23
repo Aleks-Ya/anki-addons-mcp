@@ -33,9 +33,12 @@ AnkiWeb shows no author names or ids. The dataset groups addons into authors thr
 other item(s)" lists of the addon pages: `author_id` is the smallest addon id of the group, an anonymous label that
 can change between snapshots. The server names each author by the GitHub owners of their addons, most addons first
 (at most 3; owners differing only in case are one). A repo shared with another author's addon does not count, as its
-owner may be that author. An author without such a repo, about half of them, is named `author of <title of their
-most-liked addon>`. A GitHub owner can be an organization, and an author's repos can belong to someone else, so the
-name is a pointer rather than an identity.
+owner may be that author. An author without such a repo, about half of them, is named by the Anki Forum users who
+opened the support topics of their addons (`forum_users`, ranked the same way), counting only topics found through
+the AnkiWeb Contact Author link or set by hand: other topics may have been opened by a user, e.g. to report a
+problem. This names about 40 more authors. The rest are named `author of <title of their most-liked addon>`. A GitHub
+owner can be an organization, and an author's repos can belong to someone else, so the name is a pointer rather than
+an identity.
 
 ## Availability by snapshot
 
@@ -60,7 +63,7 @@ monthly snapshots stay on the dataset version of the last monthly release until 
 | Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1 (today every `history/` snapshot), which also have fewer forum topics | `get_addon` `forum` |
 | Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2 (today every `history/` snapshot): `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
 | Authors table | snapshots built before dataset 2.3 (today every `history/` snapshot); it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |
-| Forum topic opener (`forum.created_by`) | snapshots built before dataset 2.4 (today every `history/` snapshot) | `get_addon` `forum`, `query_sql` `forum_created_by` (null) |
+| Forum topic opener (`forum.created_by`) | snapshots built before dataset 2.4 (today every `history/` snapshot) | `get_addon` `forum`, `query_sql` `forum_created_by` (null), author `forum_users` (empty) and names |
 
 History tools (`get_addon_history`, `diff_snapshots`) download older snapshots on first use, which can take a
 minute.

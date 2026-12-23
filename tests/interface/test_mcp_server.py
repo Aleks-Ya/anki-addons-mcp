@@ -341,7 +341,8 @@ async def test_top_authors(client: Client) -> None:
 async def test_list_addons_by_ankiweb_author(client: Client) -> None:
     author = await call(client, "list_addons_by_author", addon_id=KANJI)
     assert author["total"] == 3
-    assert author["author"] == {"id": KANJI, "name": "Alice", "github_users": ["Alice"], "addon_count": 3,
+    assert author["author"] == {"id": KANJI, "name": "Alice", "github_users": ["Alice"], "forum_users": ["alice"],
+                                "addon_count": 3,
                                 "likes": 181, "last_update": "2026-09-20"}
     assert author["items"][0]["author_name"] == "Alice"
 

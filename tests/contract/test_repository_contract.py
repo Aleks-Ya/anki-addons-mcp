@@ -270,7 +270,8 @@ def test_author_on_cards(repository: AddonRepository) -> None:
     assert repository.find(AddonQuery(filters=AddonFilters(addon_ids=[KANJI])), OLD).items[0].author_name is None
 
 
-ALICE = AuthorInfo(id=KANJI, name="Alice", github_users=["Alice"], addon_count=3, likes=181,
+# KANJI's contact_author topic names alice on the forum; GitHub names her first.
+ALICE = AuthorInfo(id=KANJI, name="Alice", github_users=["Alice"], forum_users=["alice"], addon_count=3, likes=181,
                    last_update="2026-09-20")
 
 
@@ -287,10 +288,23 @@ def test_author_summary(repository: AddonRepository) -> None:
 
 
 def test_author_name_without_github_owner(repository: AddonRepository) -> None:
-    # VIBE's repo is shared with another author's addon, so its owner does not name VIBE's author.
+    # VIBE's repo is shared with another author's addon, so its owner does not name VIBE's author: the forum user
+    # who opened its topic, set by hand, does.
     vibe = repository.get_author(VIBE)
     assert vibe is not None
-    assert (vibe.name, vibe.github_users) == ("author of Vibe Deck Tools", [])
+    assert (vibe.name, vibe.github_users, vibe.forum_users) == ("VibeDev", [], ["VibeDev"])
+    details = repository.get_addon(VIBE)
+    assert details is not None
+    assert details.author == vibe
+
+
+def test_forum_users_only_from_reliable_topics(repository: AddonRepository) -> None:
+    # OCCLUSION's topic was found by an LLM ('ai') and opened by a reporter, NEW_ADDON's by its first post
+    # ('topic_link'): neither names the author.
+    occlusion, new_addon = repository.get_author(OCCLUSION), repository.get_author(NEW_ADDON)
+    assert occlusion is not None and new_addon is not None
+    assert (occlusion.name, occlusion.forum_users) == ("bob", [])
+    assert (new_addon.name, new_addon.forum_users) == ("frank", [])
 
 
 def test_author_missing_in_snapshot_without_authors(repository: AddonRepository) -> None:
@@ -416,7 +430,7 @@ def test_find_text_no_match(repository: AddonRepository) -> None:
     (AddonFilters(min_stars=100), {OCCLUSION, HEATMAP}),
     (AddonFilters(has_github=False), {NO_GITHUB}),
     (AddonFilters(has_tests=True), {KANJI, OCCLUSION}),
-    (AddonFilters(has_forum=True), {KANJI, OCCLUSION, NEW_ADDON}),
+    (AddonFilters(has_forum=True), {KANJI, OCCLUSION, VIBE, NEW_ADDON}),
     (AddonFilters(language="javascript"), {OCCLUSION}),
     (AddonFilters(language="HANDLEBARS"), {KANJI}),
     # Several languages must all be found, in the repo or the package.
@@ -550,7 +564,7 @@ def test_aggregation(repository: AddonRepository) -> None:
     aggregation = repository.get_aggregation()
     assert aggregation.addon_number == 8
     assert aggregation.addon_with_github_number == 7
-    assert aggregation.addon_with_anki_forum_page_number == 3
+    assert aggregation.addon_with_anki_forum_page_number == 4
     assert aggregation.addon_with_unit_tests_number == 2
     assert repository.get_aggregation(OLD).addon_number == 8
 
@@ -652,7 +666,7 @@ def test_list_anki_versions(repository: AddonRepository) -> None:
 
 def test_list_authors(repository: AddonRepository) -> None:
     alice = repository.list_authors(AuthorSort.ADDONS, 1)[0]
-    assert alice == AuthorSummary(id=KANJI, name="Alice", github_users=["Alice"], addon_count=3,
+    assert alice == AuthorSummary(id=KANJI, name="Alice", github_users=["Alice"], forum_users=["alice"], addon_count=3,
                                   addon_ids=ALICE_ADDONS, forked_addon_count=2, shared_item_count=3, likes=181,
                                   dislikes=6, first_update="2025-11-11", last_update="2026-09-20")
     assert alice.approval == 0.9318
@@ -744,7 +758,7 @@ def test_group_addons_by_author(repository: AddonRepository) -> None:
     assert [e.id for e in alice.examples] == [KANJI, SAME_AUTHOR, NO_GITHUB]
     assert alice.approval == 0.9318
     labels = {g.key: g.label for g in repository.group_addons(GroupQuery(by=GroupField.AUTHOR)).groups}
-    assert labels["1006"] == "author of Vibe Deck Tools"
+    assert labels["1006"] == "VibeDev"
 
 
 def test_group_addons_labels(repository: AddonRepository) -> None:

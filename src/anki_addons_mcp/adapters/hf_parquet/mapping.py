@@ -81,6 +81,7 @@ def _author(row: dict[str, Any]) -> AuthorInfo | None:
     if row["author_id"] is None:
         return None
     return AuthorInfo(id=row["author_id"], name=row["author_name"], github_users=_list(row["author_github_users"]),
+                      forum_users=_list(row["author_forum_users"]),
                       addon_count=row["author_addon_count"] or 0, likes=row["author_likes"] or 0,
                       last_update=row["author_last_update"])
 

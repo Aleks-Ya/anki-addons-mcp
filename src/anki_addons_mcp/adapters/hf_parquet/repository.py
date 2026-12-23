@@ -109,15 +109,26 @@ owner AS (
   GROUP BY author_id, owner),
 owners AS (
   SELECT author_id, list(spelling ORDER BY total DESC, spelling)[1:3] AS github_users FROM owner GROUP BY author_id),
+forum_spelling AS (
+  SELECT author_id, lower(forum_created_by) AS opener, forum_created_by AS spelling, count(*) AS n FROM a
+  WHERE coalesce(forum_created_by, '') <> '' AND forum_topic_source IN ('contact_author', 'override') GROUP BY ALL),
+forum_opener AS (
+  SELECT author_id, opener, sum(n) AS total, first(spelling ORDER BY n DESC, spelling) AS spelling
+  FROM forum_spelling GROUP BY author_id, opener),
+forum_openers AS (
+  SELECT author_id, list(spelling ORDER BY total DESC, spelling)[1:3] AS forum_users FROM forum_opener
+  GROUP BY author_id),
 agg AS (
   SELECT author_id, count(*) AS addon_count, sum(coalesce(likes, 0)) AS likes,
          max(NULLIF(update_date, '')) AS last_update, first(title ORDER BY coalesce(likes, 0) DESC, id) AS best_title
   FROM a GROUP BY author_id)
 SELECT agg.author_id, coalesce(owners.github_users, []) AS github_users,
+       coalesce(forum_openers.forum_users, []) AS forum_users,
        CASE WHEN len(owners.github_users) > 0 THEN array_to_string(owners.github_users, ', ')
+            WHEN len(forum_openers.forum_users) > 0 THEN array_to_string(forum_openers.forum_users, ', ')
             ELSE 'author of ' || coalesce(best_title, '') END AS name,
        addon_count, likes, last_update
-FROM agg LEFT JOIN owners USING (author_id)
+FROM agg LEFT JOIN owners USING (author_id) LEFT JOIN forum_openers USING (author_id)
 """
 _AND = " AND "
 
@@ -139,7 +150,8 @@ _LANGUAGES = ("list_distinct(list_filter("
               "lambda x: coalesce(x, '') <> ''))")
 
 # The author summary columns joined to an addon row from {ai}.
-_AUTHOR_COLUMNS = ("ai.name AS author_name, ai.github_users AS author_github_users, ai.likes AS author_likes, "
+_AUTHOR_COLUMNS = ("ai.name AS author_name, ai.github_users AS author_github_users, "
+                   "ai.forum_users AS author_forum_users, ai.likes AS author_likes, "
                    "ai.last_update AS author_last_update, ai.addon_count AS author_addon_count")
 
 _SCALAR_GROUPS = {
@@ -593,7 +605,8 @@ class DuckDbAddonRepository(AddonRepository):
         columns = ", ".join(f"t.{name}" for name, _, _ in AUTHOR_COLUMNS)
         cursor = state.cursor()
         try:
-            cursor.execute(f"SELECT * FROM (SELECT {columns}, t.author_id AS id, i.name, i.github_users FROM {table} t "
+            cursor.execute(f"SELECT * FROM (SELECT {columns}, t.author_id AS id, i.name, i.github_users, i.forum_users "
+                           f"FROM {table} t "
                            f"LEFT JOIN {info} i ON i.author_id = t.author_id) "
                            f"ORDER BY {_AUTHOR_SORT[sort]} DESC NULLS LAST, author_id LIMIT ?", [limit])
             return [AuthorSummary.model_validate(row) for row in _dicts(cursor)]
@@ -601,7 +614,8 @@ class DuckDbAddonRepository(AddonRepository):
             cursor.close()
 
     def get_author(self, author_id: int, snapshot: date | None = None) -> AuthorInfo | None:
-        rows = self._select("SELECT author_id AS id, name, github_users, addon_count, likes, last_update FROM {ai} "
+        rows = self._select("SELECT author_id AS id, name, github_users, forum_users, addon_count, likes, last_update "
+                            "FROM {ai} "
                             "WHERE author_id = ?", [author_id], snapshot)
         return AuthorInfo.model_validate(rows[0]) if rows else None
 

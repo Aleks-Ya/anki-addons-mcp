@@ -50,7 +50,7 @@ Examples: which author published the most addons: `by=author`; whose addons have
 
 AnkiWeb publishes no author names. The dataset groups addons into derived AnkiWeb authors (`author_id`, see
 [Dataset notes](dataset-notes.md#authors)), and the server gives each one a summary: `name`, `github_users`,
-`addon_count`, `likes` (summed) and `last_update`. It appears as `author` in `get_addon` and
+`forum_users`, `addon_count`, `likes` (summed) and `last_update`. It appears as `author` in `get_addon` and
 `list_addons_by_author`, as `author_name` on cards, in `top_authors` and as the group label of
 `group_addons(by=author)`.
 
