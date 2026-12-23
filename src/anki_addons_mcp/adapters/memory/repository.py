@@ -65,10 +65,16 @@ def _anki_web_checks(d: AddonDetails, f: AddonFilters) -> list[bool]:
         checks.append(bool(aw.update_date) and (aw.update_date or "") <= f.updated_before.isoformat())
     if f.has_ai_declaration is not None:
         checks.append(bool(aw.ai_declaration_markers) == f.has_ai_declaration)
+    return checks
+
+
+def _author_checks(d: AddonDetails, f: AddonFilters) -> list[bool]:
+    author_id = d.author.id if d.author else None
+    checks: list[bool] = []
     if f.author_id is not None:
-        checks.append(d.author is not None and d.author.id == f.author_id)
+        checks.append(author_id == f.author_id)
     if f.author_ids is not None:
-        checks.append(d.author is not None and d.author.id in f.author_ids)
+        checks.append(author_id in f.author_ids)
     return checks
 
 
@@ -138,8 +144,8 @@ def _tag_checks(d: AddonDetails, f: AddonFilters) -> list[bool]:
 
 
 def _matches(d: AddonDetails, f: AddonFilters) -> bool:
-    return all(_anki_web_checks(d, f) + _relation_checks(d, f) + _github_checks(d.github, f) + _language_checks(d, f)
-               + _version_checks(d.anki_web, f) + _tag_checks(d, f))
+    return all(_anki_web_checks(d, f) + _author_checks(d, f) + _relation_checks(d, f) + _github_checks(d.github, f)
+               + _language_checks(d, f) + _version_checks(d.anki_web, f) + _tag_checks(d, f))
 
 
 def _score(d: AddonDetails, terms: list[str]) -> float:
