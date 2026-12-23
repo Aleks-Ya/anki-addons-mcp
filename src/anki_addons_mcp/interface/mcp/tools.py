@@ -160,7 +160,7 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
     @mcp.tool(annotations=READ_ONLY, description=(
         "Full record of one addon: AnkiWeb info and version branches, GitHub repository data, activity (commits, "
         "contributors, issues, pull requests, releases), manifest and the addons sharing the repo (shared_with), "
-        "Anki Forum topic (topic_source says how it was found), the newest package's sizes and languages, AI summary "
+        "Anki Forum topic (topic_source says how it was found, created_by who opened it), the newest package's sizes and languages, AI summary "
         "and tags, fork relations (forked_from, forks) and copies (duplicate_of, duplicates). Long texts, link lists "
         "and the GitHub release list are omitted unless requested in 'include'; github.release_count tells whether "
         "there are releases." + _CATALOG_HINT))

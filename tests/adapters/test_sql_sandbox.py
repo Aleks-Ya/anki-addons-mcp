@@ -108,6 +108,17 @@ def test_license_columns(duckdb_repository: DuckDbAddonRepository, snapshot: dat
     assert result.rows == [expected]
 
 
+# forum.created_by is absent in snapshots built before dataset 2.4: the column binds there as NULL.
+@pytest.mark.parametrize(("snapshot", "expected"), [(None, [[KANJI, "alice"], [OCCLUSION, "reporter"]]),
+                                                    (OLD, [[KANJI, None], [OCCLUSION, None]])])
+def test_forum_created_by_column(duckdb_repository: DuckDbAddonRepository, snapshot: date | None,
+                                 expected: list[list[object]]) -> None:
+    result = duckdb_repository.execute_readonly(
+        f"SELECT id, forum_created_by FROM addons WHERE id IN ({KANJI}, {OCCLUSION}) ORDER BY id = {OCCLUSION}",
+        snapshot, 10, 5)
+    assert result.rows == expected
+
+
 def test_authors_table(duckdb_repository: DuckDbAddonRepository) -> None:
     assert "Table `authors`" in duckdb_repository.sql_schema()
     columns = duckdb_repository.execute_readonly("SELECT * FROM authors LIMIT 1", None, 10, 5).columns

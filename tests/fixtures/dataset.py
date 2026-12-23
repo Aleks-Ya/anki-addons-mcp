@@ -292,10 +292,10 @@ def github(user: str, repo: str, *, stars: int = 0, last_commit: str | None = "2
     }
 
 
-def forum(topic_id: int, posts: int, topic_source: str = "contact_author") -> dict[str, Any]:
+def forum(topic_id: int, posts: int, topic_source: str = "contact_author", created_by: str = "alice") -> dict[str, Any]:
     return {"anki_forum_url": f"https://forums.ankiweb.net/t/topic/{topic_id}", "topic_slug": "topic",
             "topic_id": topic_id, "last_posted_at": "2026-09-15 10:00:00+00:00", "posts_count": posts,
-            "topic_source": topic_source}
+            "topic_source": topic_source, "created_by": created_by}
 
 
 def latest_records() -> list[dict[str, Any]]:
@@ -322,7 +322,8 @@ def latest_records() -> list[dict[str, Any]]:
               github=github("bob", "image-occlusion", stars=500, tests=40, actions=3, license="GPL-3.0",
                             languages=["JavaScript", "Python"], topics=["image", "occlusion"],
                             manifest=_manifest(66, -250900), readme="# Image Occlusion\nOcclude images."),
-              forum=forum(22, 120, topic_source="ai")),
+              # Opened by a user reporting a problem, not by the author.
+              forum=forum(22, 120, topic_source="ai", created_by="reporter")),
         addon(HEATMAP, "Review Heatmap", rating=84, likes=82, dislikes=2, update_date="2024-01-10",
               anki_version="<=2.1.54", branches=[("2.1.20", "2.1.54")],
               description="Heatmap of review history with streak counter.",
@@ -378,6 +379,9 @@ def old_records() -> list[dict[str, Any]]:
         # Snapshots collected before authors were tracked: an all-null column, as published.
         record["author"] = None
         record["package"] = None
+        # Built before dataset 2.4: the forum struct has no created_by field.
+        if record["forum"]:
+            del record["forum"]["created_by"]
         # No packages, so no duplicates; repo sharing needs the authors. shared_with and manifest_path stay.
         record["duplicate_of"] = None
         # Built before dataset 2.2: no license is assumed.
@@ -416,8 +420,9 @@ _AUTHOR_SCHEMA = pa.schema([("author_id", pa.int64()), ("addon_count", pa.int64(
                             ("addon_ids", pa.list_(pa.int64())), ("forked_addon_count", pa.int64()),
                             ("shared_item_count", pa.int64()), ("likes", pa.int64()), ("dislikes", pa.int64()),
                             ("first_update", pa.date32()), ("last_update", pa.date32())])
-# The dataset version each snapshot was built with: the OLD one before the license rule and the authors table.
-_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.3"}
+# The dataset version each snapshot was built with: the OLD one before the license rule, the authors table and
+# forum.created_by.
+_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.4"}
 
 
 def _metadata(snapshot: date) -> dict[str, str]:

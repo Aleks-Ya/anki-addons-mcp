@@ -22,6 +22,8 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
 - **Forum topics.** `forum.topic_source` in `get_addon` tells how the topic was matched: `override`,
   `contact_author`, `ai`, `most_linked`, `title_match`, `topic_link` (the topic's first post links the addon's AnkiWeb
   page; it wins over `title_match`) or `package_link` (a file of the newest package links the topic).
+  `forum.created_by` is the forum user who opened the topic: often the addon's author, but not always, e.g. a user
+  who opened it to report a problem.
 - **Maintenance label.** `assess_maintenance` labels an addon by dates and the archived flag only; a stable addon
   can go long without a commit and still answer its users, so read its signals too.
 
@@ -58,6 +60,7 @@ monthly snapshots stay on the dataset version of the last monthly release until 
 | Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1 (today every `history/` snapshot), which also have fewer forum topics | `get_addon` `forum` |
 | Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2 (today every `history/` snapshot): `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
 | Authors table | snapshots built before dataset 2.3 (today every `history/` snapshot); it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |
+| Forum topic opener (`forum.created_by`) | snapshots built before dataset 2.4 (today every `history/` snapshot) | `get_addon` `forum`, `query_sql` `forum_created_by` (null) |
 
 History tools (`get_addon_history`, `diff_snapshots`) download older snapshots on first use, which can take a
 minute.

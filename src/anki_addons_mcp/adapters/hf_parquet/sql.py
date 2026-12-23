@@ -178,6 +178,10 @@ FLAT_COLUMNS: list[tuple[str, str, str]] = [
       "topic the page doesn't link, matched by title and confirmed by an LLM), 'topic_link' (such a topic whose "
       "first post links the addon's AnkiWeb page, by its author or confirmed by an LLM; it wins over "
       "'title_match'), 'package_link' (such a topic a file of the newest package links, confirmed by an LLM)")),
+    # to_json: snapshots built before dataset 2.4 have no created_by field in the forum struct.
+    ("forum_created_by", "json_extract_string(to_json(forum), '$.created_by')",
+     ("VARCHAR, Anki Forum username of the user who opened the topic: often the addon's author, but not always; "
+      "NULL in snapshots built before dataset 2.4")),
     ("ai_summary", "ai.summary", "VARCHAR, LLM-generated summary (may be inaccurate)"),
     ("ai_model", "ai.model", "VARCHAR, model that wrote ai_summary"),
     ("ai_tags", "ai.tags", "VARCHAR[], LLM-picked tags (may be inaccurate), names from the `tags` table"),

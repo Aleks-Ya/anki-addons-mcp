@@ -51,7 +51,7 @@ def test_list_snapshots(repository: AddonRepository) -> None:
     assert [s.latest for s in snapshots] == [False, True]
     assert snapshots[1].script_version == "9.9.9"
     assert snapshots[1].report_generation_date == "2026-10-01T09:30:27"
-    assert [s.dataset_version for s in snapshots] == ["2.0", "2.3"]
+    assert [s.dataset_version for s in snapshots] == ["2.0", "2.4"]
 
 
 def test_get_addon(repository: AddonRepository) -> None:
@@ -94,6 +94,20 @@ def test_forum_topic_source_in_details(repository: AddonRepository) -> None:
     assert new_addon is not None
     assert new_addon.forum is not None
     assert new_addon.forum.topic_source == "topic_link"
+
+
+def test_forum_created_by_in_details(repository: AddonRepository) -> None:
+    kanji, occlusion = repository.get_addons([KANJI, OCCLUSION])
+    assert kanji.forum is not None
+    assert kanji.forum.created_by == "alice"
+    assert occlusion.forum is not None
+    assert occlusion.forum.created_by == "reporter"
+    # Snapshots built before dataset 2.4 lack the field.
+    old = repository.get_addon(KANJI, OLD)
+    assert old is not None
+    assert old.forum is not None
+    assert old.forum.topic_source == "contact_author"
+    assert old.forum.created_by is None
 
 
 def test_list_reviews_newest_first_with_counts(repository: AddonRepository) -> None:

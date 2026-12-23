@@ -279,6 +279,10 @@ class ForumInfo(BaseModel):
                                   "addon's AnkiWeb page, by its author or confirmed by an LLM; it wins over "
                                   "'title_match') or 'package_link' (such a topic a file of the newest package "
                                   "links, confirmed by an LLM)")
+    created_by: str | None = Field(
+        default=None, description="Anki Forum username of the user who opened the topic: often the addon's author, "
+                                  "but not always (e.g. a user who reported a problem); null in snapshots built "
+                                  "before dataset 2.4")
 
 
 class AiInfo(BaseModel):

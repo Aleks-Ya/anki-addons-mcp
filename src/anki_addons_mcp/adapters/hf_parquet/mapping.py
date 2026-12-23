@@ -148,6 +148,7 @@ def _forum(row: dict[str, Any]) -> ForumInfo | None:
         last_posted_at=row["forum_last_posted_at"],
         posts_count=row["forum_posts_count"],
         topic_source=row["forum_topic_source"],
+        created_by=row["forum_created_by"],
     )
 
 
