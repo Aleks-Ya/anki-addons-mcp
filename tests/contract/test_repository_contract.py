@@ -308,6 +308,22 @@ def test_forum_users_only_from_reliable_topics(repository: AddonRepository) -> N
     assert (new_addon.name, new_addon.forum_users) == ("frank", [])
 
 
+def test_find_authors(repository: AddonRepository) -> None:
+    assert repository.find_authors(" ALICE ") == [ALICE]
+    vibe = repository.get_author(VIBE)
+    # By a forum user only: VIBE's author has no GitHub user.
+    assert repository.find_authors("vibedev") == [vibe]
+    assert repository.find_authors("erin") == []
+    assert repository.find_authors("ali") == []
+    assert repository.find_authors("alice", OLD) == []
+
+
+def test_filter_by_author_ids(repository: AddonRepository) -> None:
+    query = AddonQuery(filters=AddonFilters(author_ids=[KANJI, VIBE]), sort=SortField.RATING)
+    assert sorted(ids(repository, query)) == sorted([*ALICE_ADDONS, VIBE])
+    assert ids(repository, AddonQuery(filters=AddonFilters(author_ids=[]))) == []
+
+
 def test_author_missing_in_snapshot_without_authors(repository: AddonRepository) -> None:
     details = repository.get_addon(KANJI, OLD)
     assert details is not None

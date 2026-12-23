@@ -214,6 +214,8 @@ def _anki_web_filters(f: AddonFilters, add: _Add) -> None:
         add("(coalesce(len(ai_declaration_markers), 0) > 0) = ?", f.has_ai_declaration)
     if f.author_id is not None:
         add("author_id = ?", f.author_id)
+    if f.author_ids is not None:
+        add("list_contains(?, author_id)", f.author_ids)
 
 
 def _relation_filters(f: AddonFilters, add: _Add) -> None:
@@ -618,6 +620,15 @@ class DuckDbAddonRepository(AddonRepository):
                             "FROM {ai} "
                             "WHERE author_id = ?", [author_id], snapshot)
         return AuthorInfo.model_validate(rows[0]) if rows else None
+
+    def find_authors(self, name: str, snapshot: date | None = None) -> list[AuthorInfo]:
+        key = name.strip().lower()
+        rows = self._select("SELECT author_id AS id, name, github_users, forum_users, addon_count, likes, last_update "
+                            "FROM {ai} "
+                            "WHERE lower(name) = ? OR list_contains(list_transform(github_users, lambda u: lower(u)), ?) "
+                            "OR list_contains(list_transform(forum_users, lambda u: lower(u)), ?) "
+                            "ORDER BY addon_count DESC, author_id", [key, key, key], snapshot)
+        return [AuthorInfo.model_validate(row) for row in rows]
 
     def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
         resolved = snapshot or self._current().source.latest_date()

@@ -269,18 +269,28 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
             return services.similarity.similar(addon_id, limit, parse_snapshot(snapshot))
 
     @mcp.tool(annotations=READ_ONLY, description=(
-        "All addons of one author. Give exactly one of: github_user (addons whose GitHub repository belongs to "
-        "the user), author_id (the derived AnkiWeb author of addon cards), or addon_id (the AnkiWeb author of "
-        "that addon). AnkiWeb authors are derived from AnkiWeb's 'shared by this author' lists and are missing "
-        "in snapshots collected before authors were tracked; use github_user there." + _CATALOG_HINT))
+        "All addons of one author. Give exactly one of: author_name (an author's name: the author_name of addon "
+        "cards, or one of an author's github_users or forum_users), author_id (the derived AnkiWeb author of addon "
+        "cards), addon_id (the AnkiWeb author of that addon), or github_user (addons whose GitHub repository the "
+        "user owns). To find an author by a name, one seen in author_name, github_users or forum_users or one a user "
+        "asks about, use author_name: it lists the addons of every author with that name, not loose text matches "
+        "as search_addons does. Author names are GitHub or Anki Forum usernames; people's real names are not in "
+        "the data. AnkiWeb authors are derived from AnkiWeb's 'shared by this author' lists and are missing in "
+        "snapshots collected before authors were tracked; use github_user there." + _CATALOG_HINT))
     def list_addons_by_author(
-        github_user: Annotated[str | None, Field(description="GitHub user, e.g. 'glutanimate'")] = None,
+        author_name: Annotated[str | None, Field(
+            description="Name of an AnkiWeb author: the author_name of a card, or one of the author's github_users or "
+                        "forum_users, e.g. 'dae'. Case-insensitive, whole-name match; lists the addons of every "
+                        "author with that name (authors gives them)")] = None,
         author_id: AuthorId = None,
         addon_id: Annotated[int | None, Field(description="Any addon of the author")] = None,
+        github_user: Annotated[str | None, Field(
+            description="Addons whose GitHub repository this user owns, e.g. 'glutanimate'; to find an author by "
+                        "name, use author_name")] = None,
         snapshot: Snapshot = "latest",
     ) -> AuthorAddons:
         with tool_errors():
-            return catalog.by_author(github_user, parse_snapshot(snapshot), author_id, addon_id)
+            return catalog.by_author(github_user, parse_snapshot(snapshot), author_id, addon_id, author_name)
 
     @mcp.tool(annotations=READ_ONLY, description=(
         "One addon across snapshots (monthly, plus the daily latest): rating, likes, GitHub stars, update date and Anki version, "

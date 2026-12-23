@@ -30,6 +30,7 @@ from tests.fixtures.dataset import (
     addon,
     domain_infos,
     domain_tags,
+    forum,
     latest_records,
     to_details,
 )
@@ -125,7 +126,38 @@ def test_by_author_of_addon(services: Services) -> None:
     assert {c.id for c in services.catalog.by_author(addon_id=SAME_AUTHOR).items} == set(ALICE_ADDONS)
 
 
-@pytest.mark.parametrize("arguments", [{}, {"github_user": "alice", "author_id": KANJI}])
+def test_by_author_name(services: Services) -> None:
+    page = services.catalog.by_author(author_name="VibeDev")
+    assert [c.id for c in page.items] == [VIBE]
+    assert page.author is not None
+    assert [a.id for a in page.authors] == [page.author.id] == [VIBE]
+
+
+def test_by_author_name_without_match(services: Services) -> None:
+    page = services.catalog.by_author(author_name="nobody")
+    assert (page.items, page.total, page.author, page.authors) == ([], 0, None, [])
+    assert services.catalog.by_author(author_name="alice", snapshot=OLD).authors == []
+    with pytest.raises(InvalidQuery, match="blank"):
+        services.catalog.by_author(author_name=" ")
+
+
+def test_by_author_name_of_several_authors() -> None:
+    records = latest_records()
+    # LEGACY's author (GitHub user dave) opened its support topic as bob, the GitHub name of OCCLUSION's author.
+    legacy = next(r for r in records if r["id"] == LEGACY)
+    legacy["forum"] = forum(55, 1, created_by="Bob")
+    lonely = 2001
+    records.append(addon(lonely, "Lonely Addon"))
+    catalog = build_services(InMemoryAddonRepository({LATEST: [to_details(r) for r in records]})).catalog
+    page = catalog.by_author(author_name="bob")
+    assert ({c.id for c in page.items}, page.author) == ({OCCLUSION, LEGACY}, None)
+    assert [(a.id, a.name) for a in page.authors] == [(OCCLUSION, "bob"), (LEGACY, "dave")]
+    # The whole display name of an author without GitHub or forum users.
+    assert [c.id for c in catalog.by_author(author_name="author of lonely addon").items] == [lonely]
+
+
+@pytest.mark.parametrize("arguments", [{}, {"github_user": "alice", "author_id": KANJI},
+                                       {"author_name": "alice", "addon_id": KANJI}])
 def test_by_author_needs_exactly_one_key(services: Services, arguments: dict[str, Any]) -> None:
     with pytest.raises(InvalidQuery, match="exactly one"):
         services.catalog.by_author(**arguments)

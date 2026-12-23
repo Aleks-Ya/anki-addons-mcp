@@ -15,7 +15,7 @@ see [Dataset notes](dataset-notes.md).
 | `search_addons` | Full-text search over titles, descriptions, AI summaries and tags, GitHub topics, ranked by relevance or by any `filter_addons` sort; accepts every filter of `filter_addons` |
 | `filter_addons` | Structured query with [filters](#filters), sorted by rating (approval), likes, stars, update date, last commit, forum posts or `anki_version` |
 | `find_similar_addons` | Find addons similar to a given one: shared wording, topics, AI tags, author, fork relation, copies or a shared GitHub repo |
-| `list_addons_by_author` | List the addons of a GitHub user, or of an AnkiWeb author by `author_id` or by any of their addons (`addon_id`); the latter two also return the [author summary](#authors) |
+| `list_addons_by_author` | List the addons of an AnkiWeb author by name (`author_name`), by `author_id` or by any of their addons (`addon_id`), with the [author summary](#authors); or the addons of a GitHub user's repositories (`github_user`) |
 | `top_addons` | Leaderboard by rating, likes, stars, forum posts or recency, optionally within one AI tag |
 | `top_authors` | Leaderboard of AnkiWeb authors by addon count (default), summed likes, approval of the summed votes (`rating`), items shared on AnkiWeb or newest update; each with the addon ids, fork count and update date range. Empty for snapshots without the dataset's `authors` table (see [Availability by snapshot](dataset-notes.md#availability-by-snapshot)) |
 
@@ -53,6 +53,11 @@ AnkiWeb publishes no author names. The dataset groups addons into derived AnkiWe
 `forum_users`, `addon_count`, `likes` (summed) and `last_update`. It appears as `author` in `get_addon` and
 `list_addons_by_author`, as `author_name` on cards, in `top_authors` and as the group label of
 `group_addons(by=author)`.
+
+`list_addons_by_author(author_name=...)` finds authors by name: a name matches an author when it equals, ignoring
+case, the author's whole `name` or one of their `github_users` or `forum_users`. It lists the addons of every matching
+author and returns those authors as `authors` (and as `author` when exactly one matches); `authors` is empty when no
+author has the name.
 
 ### Inspect one addon
 

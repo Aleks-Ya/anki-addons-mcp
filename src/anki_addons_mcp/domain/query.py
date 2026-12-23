@@ -38,6 +38,7 @@ class AddonFilters(BaseModel):
     description_language: str | None = None
     github_user: str | None = None
     author_id: int | None = None
+    author_ids: list[int] | None = None
     is_fork: bool | None = None
     has_forks: bool | None = None
     fork_of: int | None = None

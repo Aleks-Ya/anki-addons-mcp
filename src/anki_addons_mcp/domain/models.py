@@ -298,7 +298,8 @@ class AiInfo(BaseModel):
 AUTHOR_NAME_DESCRIPTION = (
     "Display name of the derived AnkiWeb author (AnkiWeb shows no author names): the GitHub owners of the author's "
     "addons, else the Anki Forum users who opened the author's support topics (forum_users), else "
-    "'author of <title of the author's most-liked addon>'")
+    "'author of <title of the author's most-liked addon>'. To find the author's addons by this name or by one of the "
+    "users in it, pass it as author_name to list_addons_by_author")
 
 
 class AuthorInfo(BaseModel):
@@ -310,8 +311,8 @@ class AuthorInfo(BaseModel):
     forum_users: list[str] = Field(
         default_factory=list, description="Anki Forum users who opened the support topics of the author's addons, "
                                           "most addons first (at most 3); only topics from the AnkiWeb Contact "
-                                          "Author link or set by hand count. Not GitHub logins: don't pass them as "
-                                          "github_user")
+                                          "Author link or set by hand count. Not GitHub logins: to find the author "
+                                          "by one, pass it as author_name to list_addons_by_author")
     addon_count: int = Field(description="Number of the author's addons in the snapshot")
     likes: int = Field(default=0, description="AnkiWeb likes of the author's addons, summed")
     last_update: str | None = Field(default=None, description="Newest AnkiWeb update date of the author's addons")
@@ -575,7 +576,11 @@ class Page[T](BaseModel):
 
 class AuthorAddons(Page[AddonCard]):
     author: AuthorInfo | None = Field(
-        default=None, description="The AnkiWeb author, when asked by author_id or addon_id")
+        default=None, description="The AnkiWeb author, when asked by author_id or addon_id, or when author_name "
+                                  "matched exactly one author")
+    authors: list[AuthorInfo] = Field(
+        default_factory=list, description="The AnkiWeb authors that author_name matched, most addons first; empty "
+                                          "when no author has that name or author_name was not given")
 
 
 class SnapshotInfo(BaseModel):

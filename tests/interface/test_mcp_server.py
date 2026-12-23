@@ -10,7 +10,7 @@ from anki_addons_mcp import __version__
 from anki_addons_mcp.application.services import build_services
 from anki_addons_mcp.domain.models import AiDevelopment
 from anki_addons_mcp.domain.ports import AddonRepository
-from anki_addons_mcp.interface.mcp.server import build_server
+from anki_addons_mcp.interface.mcp.server import INSTRUCTIONS, build_server
 from tests.fixtures.dataset import HEATMAP, KANJI, NEW_ADDON, NO_GITHUB, OCCLUSION, OLD, SAME_AUTHOR, VIBE
 
 pytestmark = pytest.mark.anyio
@@ -345,6 +345,22 @@ async def test_list_addons_by_ankiweb_author(client: Client) -> None:
                                 "addon_count": 3,
                                 "likes": 181, "last_update": "2026-09-20"}
     assert author["items"][0]["author_name"] == "Alice"
+
+
+async def test_list_addons_by_author_name(client: Client) -> None:
+    author = await call(client, "list_addons_by_author", author_name="alice")
+    assert author["total"] == 3
+    assert author["author"]["id"] == KANJI
+    assert [a["id"] for a in author["authors"]] == [KANJI]
+
+
+async def test_author_names_point_to_author_name(client: Client) -> None:
+    # Names seen on cards and in author summaries must lead the AI to author_name, not to github_user or search.
+    assert "list_addons_by_author(author_name=" in INSTRUCTIONS
+    tools = {t.name: t for t in (await client.list_tools()).tools}
+    assert "use author_name" in (tools["list_addons_by_author"].description or "")
+    forum_users = json.dumps(tools["get_addon"].output_schema)
+    assert "pass it as author_name to list_addons_by_author" in forum_users
 
 
 async def test_group_addons(client: Client) -> None:

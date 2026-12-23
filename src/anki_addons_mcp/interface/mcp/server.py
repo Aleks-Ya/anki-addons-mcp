@@ -34,6 +34,9 @@ Anki Forum and AI-summary and AI-tag data, published as monthly snapshots plus a
   addons. top_authors ranks AnkiWeb authors with their shared items; list_addons_by_author(author_id) lists one
   author's addons. AnkiWeb shows no author names: author_name is the GitHub owners of the author's addons, else
   the Anki Forum users who opened their support topics (forum_users), else 'author of <their best-liked addon>'.
+  To find an author by a name (from author_name, github_users or forum_users, or one a user asks about), call
+  list_addons_by_author(author_name=...); it lists the addons of every author of that name. Names are GitHub or
+  Anki Forum usernames, not real names.
 - duplicate_of/duplicates link an addon to its copies: listings whose packages are byte-identical, the best
   rated one counting as the original. is_duplicate=False in search_addons and filter_addons hides the copies.
 - Addons carry AI tags from a fixed vocabulary (list_tags): function tags (what an addon does) and status

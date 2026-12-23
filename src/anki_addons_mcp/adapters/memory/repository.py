@@ -67,6 +67,8 @@ def _anki_web_checks(d: AddonDetails, f: AddonFilters) -> list[bool]:
         checks.append(bool(aw.ai_declaration_markers) == f.has_ai_declaration)
     if f.author_id is not None:
         checks.append(d.author is not None and d.author.id == f.author_id)
+    if f.author_ids is not None:
+        checks.append(d.author is not None and d.author.id in f.author_ids)
     return checks
 
 
@@ -383,6 +385,14 @@ class InMemoryAddonRepository(AddonRepository):
         key = snapshot or self._latest
         self._data(key)
         return self._authors_info[key].get(author_id)
+
+    def find_authors(self, name: str, snapshot: date | None = None) -> list[AuthorInfo]:
+        key = snapshot or self._latest
+        self._data(key)
+        wanted = name.strip().lower()
+        found = [a for a in self._authors_info[key].values()
+                 if wanted in {u.lower() for u in [a.name or "", *a.github_users, *a.forum_users]}]
+        return sorted(found, key=lambda a: (-a.addon_count, a.id))
 
     def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:
         key = snapshot or self._latest

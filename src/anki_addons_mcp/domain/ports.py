@@ -76,6 +76,12 @@ class AddonRepository(ABC):
     def get_author(self, author_id: int, snapshot: date | None = None) -> AuthorInfo | None: ...
 
     @abstractmethod
+    def find_authors(self, name: str, snapshot: date | None = None) -> list[AuthorInfo]:
+        """Authors whose name, or one of whose github_users or forum_users, equals name case-insensitively (name is
+        stripped); most addons first, then by author_id. Empty for a snapshot without author data."""
+        ...
+
+    @abstractmethod
     def list_authors(self, sort: AuthorSort, limit: int, snapshot: date | None = None) -> list[AuthorSummary]:
         """AnkiWeb authors, best first by sort, then by author_id; empty for a snapshot without the authors table."""
         ...

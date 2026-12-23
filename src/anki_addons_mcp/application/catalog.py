@@ -116,16 +116,28 @@ class CatalogService:
         return result
 
     def by_author(self, github_user: str | None = None, snapshot: date | None = None, author_id: int | None = None,
-                  addon_id: int | None = None) -> AuthorAddons:
-        given = [v for v in (github_user, author_id, addon_id) if v is not None]
+                  addon_id: int | None = None, author_name: str | None = None) -> AuthorAddons:
+        given = [v for v in (github_user, author_id, addon_id, author_name) if v is not None]
         if len(given) != 1:
-            raise InvalidQuery("Give exactly one of github_user, author_id or addon_id")
+            raise InvalidQuery("Give exactly one of github_user, author_id, addon_id or author_name")
+        if author_name is not None:
+            return self._by_author_name(author_name, snapshot)
         if addon_id is not None:
             author_id = self._author_of(addon_id, snapshot)
         filters = AddonFilters(github_user=github_user, author_id=author_id)
         page = self._repository.find(AddonQuery(filters=filters, sort=SortField.RATING, limit=None), snapshot)
         author = self._repository.get_author(author_id, snapshot) if author_id is not None else None
         return AuthorAddons(**dict(page), author=author)
+
+    def _by_author_name(self, author_name: str, snapshot: date | None) -> AuthorAddons:
+        if not author_name.strip():
+            raise InvalidQuery("author_name must not be blank")
+        authors = self._repository.find_authors(author_name, snapshot)
+        if not authors:
+            return AuthorAddons(items=[], total=0, offset=0, limit=None)
+        filters = AddonFilters(author_ids=[a.id for a in authors])
+        page = self._repository.find(AddonQuery(filters=filters, sort=SortField.RATING, limit=None), snapshot)
+        return AuthorAddons(**dict(page), author=authors[0] if len(authors) == 1 else None, authors=authors)
 
     def _author_of(self, addon_id: int, snapshot: date | None) -> int:
         details = self._repository.get_addon(addon_id, snapshot)
