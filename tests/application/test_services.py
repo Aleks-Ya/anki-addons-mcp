@@ -136,7 +136,6 @@ def test_by_author_name(services: Services) -> None:
 def test_by_author_name_without_match(services: Services) -> None:
     page = services.catalog.by_author(author_name="nobody")
     assert (page.items, page.total, page.author, page.authors) == ([], 0, None, [])
-    assert services.catalog.by_author(author_name="alice", snapshot=OLD).authors == []
     with pytest.raises(InvalidQuery, match="blank"):
         services.catalog.by_author(author_name=" ")
 
@@ -166,6 +165,12 @@ def test_by_author_needs_exactly_one_key(services: Services, arguments: dict[str
 def test_by_author_of_addon_without_author_data(services: Services) -> None:
     with pytest.raises(InvalidQuery, match="no AnkiWeb author data"):
         services.catalog.by_author(addon_id=KANJI, snapshot=OLD)
+
+
+def test_by_author_name_without_author_data(services: Services) -> None:
+    # Not an empty page: that would read as "no author has that name".
+    with pytest.raises(InvalidQuery, match="no AnkiWeb author data.*github_user"):
+        services.catalog.by_author(author_name="alice", snapshot=OLD)
 
 
 def test_by_author_of_missing_addon(services: Services) -> None:

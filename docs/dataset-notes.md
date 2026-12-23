@@ -59,7 +59,7 @@ monthly snapshots stay on the dataset version of the last monthly release until 
 | Repo sharing kind (`github.repo_sharing`) | snapshots before 2026-11-01 (it needs authors); `shared_with` is present | `get_addon`, `find_similar_addons` reasons |
 | Package license, ClamAV scan | snapshots before 2026-11-01 (they need packages) | `get_addon_packages`, `get_addon` package |
 | Addon license from the package (`package_file`, `package_header`) | snapshots before 2026-11-01: the license comes from GitHub, the README or the description only | `license` on cards and in `get_addon` |
-| AnkiWeb authors | snapshots collected before authors were tracked | `list_addons_by_author` by `author_id`/`addon_id`, `author_id` filter; use `github_user` instead |
+| AnkiWeb authors | snapshots collected before authors were tracked | `list_addons_by_author` by `author_name`/`author_id`/`addon_id`, `author_id` filter; use `github_user` instead |
 | Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1 (today every `history/` snapshot), which also have fewer forum topics | `get_addon` `forum` |
 | Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2 (today every `history/` snapshot): `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
 | Authors table | snapshots built before dataset 2.3 (today every `history/` snapshot); it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |

@@ -38,6 +38,8 @@ _TOP_SORT = {
     TopMetric.RECENTLY_UPDATED: SortField.UPDATE_DATE,
 }
 
+_NO_AUTHOR_DATA = "(snapshots collected before authors were tracked have none); try github_user"
+
 
 class AddonText(BaseModel):
     addon_id: int
@@ -134,6 +136,8 @@ class CatalogService:
             raise InvalidQuery("author_name must not be blank")
         authors = self._repository.find_authors(author_name, snapshot)
         if not authors:
+            if self._repository.get_aggregation(snapshot).author_number == 0:
+                raise InvalidQuery(f"This snapshot has no AnkiWeb author data {_NO_AUTHOR_DATA}")
             return AuthorAddons(items=[], total=0, offset=0, limit=None)
         filters = AddonFilters(author_ids=[a.id for a in authors])
         page = self._repository.find(AddonQuery(filters=filters, sort=SortField.RATING, limit=None), snapshot)
@@ -144,8 +148,7 @@ class CatalogService:
         if details is None:
             raise AddonNotFound(addon_id, snapshot)
         if details.author is None:
-            raise InvalidQuery(f"Addon {addon_id} has no AnkiWeb author data in this snapshot "
-                               "(snapshots collected before authors were tracked have none); try github_user")
+            raise InvalidQuery(f"Addon {addon_id} has no AnkiWeb author data in this snapshot {_NO_AUTHOR_DATA}")
         return details.author.id
 
     def by_tag(self, tag: str, snapshot: date | None = None) -> Page[AddonCard]:

@@ -57,7 +57,7 @@ AnkiWeb publishes no author names. The dataset groups addons into derived AnkiWe
 `list_addons_by_author(author_name=...)` finds authors by name: a name matches an author when it equals, ignoring
 case, the author's whole `name` or one of their `github_users` or `forum_users`. It lists the addons of every matching
 author and returns those authors as `authors` (and as `author` when exactly one matches); `authors` is empty when no
-author has the name.
+author has the name. On a snapshot without author data it fails instead and points to `github_user`.
 
 ### Inspect one addon
 
