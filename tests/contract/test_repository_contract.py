@@ -302,7 +302,8 @@ def test_forum_users_only_from_reliable_topics(repository: AddonRepository) -> N
     # OCCLUSION's topic was found by an LLM ('ai') and opened by a reporter, NEW_ADDON's by its first post
     # ('topic_link'): neither names the author.
     occlusion, new_addon = repository.get_author(OCCLUSION), repository.get_author(NEW_ADDON)
-    assert occlusion is not None and new_addon is not None
+    assert occlusion is not None
+    assert new_addon is not None
     assert (occlusion.name, occlusion.forum_users) == ("bob", [])
     assert (new_addon.name, new_addon.forum_users) == ("frank", [])
 
