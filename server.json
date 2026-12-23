@@ -3,7 +3,7 @@
   "name": "io.github.Aleks-Ya/anki-addons-mcp",
   "title": "Anki Addons",
   "description": "Search the AnkiWeb addon catalog: compatibility, maintenance, forks and history of Anki addons.",
-  "version": "0.18.1",
+  "version": "0.19.0.dev0",
   "repository": {
     "url": "https://github.com/Aleks-Ya/anki-addons-mcp",
     "source": "github",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "anki-addons-mcp",
-      "version": "0.18.1",
+      "version": "0.19.0.dev0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
