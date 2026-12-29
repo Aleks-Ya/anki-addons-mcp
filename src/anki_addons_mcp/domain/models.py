@@ -8,7 +8,8 @@ from pydantic import BaseModel, BeforeValidator, Field, WithJsonSchema, computed
 AI_PROVENANCE = "LLM-generated summary and tags; may contain mistakes. Verify against the description or README."
 APPROVAL_DESCRIPTION = ("Share of likes among AnkiWeb votes, as the 95% Wilson lower bound (0..1): "
                         "dislikes and few votes lower it. Ranking by 'rating' sorts by this value.")
-AUTHOR_ID_DESCRIPTION = ("Derived AnkiWeb author: the smallest addon id among the addons the author shared. "
+AUTHOR_ID_DESCRIPTION = ("Derived AnkiWeb author: the smallest addon id among the addons the author shared, from "
+                         "several AnkiWeb accounts when they name the same GitHub account. "
                          "An anonymous label, not an AnkiWeb id; null in snapshots collected before authors "
                          "were tracked.")
 FORK_DESCRIPTION = ("Fork relations: detection is incomplete (a fork that neither uses a GitHub fork nor links the "
@@ -219,7 +220,7 @@ class GithubInfo(BaseModel):
     owner_anki_contributions: int | None = Field(
         default=None, description=f"The repo owner's {ANKI_CONTRIBUTIONS_DESCRIPTION}; 0 for an owner who made none, "
                                   "an organization included. A renamed or transferred repo counts its current owner. "
-                                  "Null in snapshots built before dataset 2.6")
+                                  "Null in snapshots before 2026-12-29")
     dependencies: list[str] = Field(default_factory=list)
     ai_tooling_markers: list[str] = Field(default_factory=list)
     fork_source: str | None = Field(
@@ -309,8 +310,9 @@ class AiInfo(BaseModel):
 
 
 AUTHOR_NAME_DESCRIPTION = (
-    "Display name of the derived AnkiWeb author (AnkiWeb shows no author names): the GitHub owners of the author's "
-    "addons, else the Anki Forum users who opened the author's support topics (forum_users), else "
+    "Display name of the derived AnkiWeb author (AnkiWeb shows no author names): the author's GitHub account "
+    "(github_account), else the GitHub owners of their addons (github_users), else the Anki Forum users "
+    "who opened the author's support topics (forum_users), else "
     "'author of <title of the author's most-liked addon>'. To find the author's addons by this name or by one of the "
     "users in it, pass it as author_name to list_addons_by_author")
 
@@ -318,6 +320,10 @@ AUTHOR_NAME_DESCRIPTION = (
 class AuthorInfo(BaseModel):
     id: int = Field(description=AUTHOR_ID_DESCRIPTION)
     name: str | None = Field(default=None, description=AUTHOR_NAME_DESCRIPTION)
+    github_account: str | None = Field(
+        default=None, description="The author's own GitHub account, from the AnkiWeb Contact Author links of their "
+                                  "addons; null when none is certain, and in snapshots built before dataset 2.7. Can "
+                                  "differ from github_users: repos can belong to organizations or renamed accounts")
     github_users: list[str] = Field(
         default_factory=list, description="GitHub owners of the author's addons, most addons first (at most 3); a "
                                           "repo shared with another author's addon does not count")
@@ -341,7 +347,7 @@ class AuthorSummary(AuthorInfo):
     anki_contributions: int | None = Field(
         default=None, description="The largest github.owner_anki_contributions among the author's addons: the "
                                   f"{ANKI_CONTRIBUTIONS_DESCRIPTION} by the owner of one of their repos; null when "
-                                  "none of them has a GitHub repo, and in snapshots built before dataset 2.6. "
+                                  "none of them has a GitHub repo, and in snapshots before 2026-12-29. "
                                   "top_authors metric=anki_contributions sorts by it")
 
     @field_validator("first_update", "last_update", mode="before")

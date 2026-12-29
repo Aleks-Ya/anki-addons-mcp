@@ -99,7 +99,8 @@ _AUTHOR_SORT = {
     AuthorSort.ANKI_CONTRIBUTIONS: "anki_contributions",
 }
 
-# The author summary of every author of a snapshot ({rel}); mirrors domain.authors.author_infos.
+# The author summary of every author of a snapshot ({rel}, with its authors table {authors}); mirrors
+# domain.authors.author_infos.
 _AUTHOR_INFO = """
 WITH a AS (SELECT * FROM {rel} WHERE author_id IS NOT NULL),
 spelling AS (
@@ -123,13 +124,15 @@ agg AS (
   SELECT author_id, count(*) AS addon_count, sum(coalesce(likes, 0)) AS likes,
          max(NULLIF(update_date, '')) AS last_update, first(title ORDER BY coalesce(likes, 0) DESC, id) AS best_title
   FROM a GROUP BY author_id)
-SELECT agg.author_id, coalesce(owners.github_users, []) AS github_users,
+SELECT agg.author_id, t.github_account, coalesce(owners.github_users, []) AS github_users,
        coalesce(forum_openers.forum_users, []) AS forum_users,
-       CASE WHEN len(owners.github_users) > 0 THEN array_to_string(owners.github_users, ', ')
+       CASE WHEN t.github_account IS NOT NULL THEN t.github_account
+            WHEN len(owners.github_users) > 0 THEN array_to_string(owners.github_users, ', ')
             WHEN len(forum_openers.forum_users) > 0 THEN array_to_string(forum_openers.forum_users, ', ')
             ELSE 'author of ' || coalesce(best_title, '') END AS name,
-       addon_count, likes, last_update
+       agg.addon_count, agg.likes, agg.last_update
 FROM agg LEFT JOIN owners USING (author_id) LEFT JOIN forum_openers USING (author_id)
+LEFT JOIN {authors} t USING (author_id)
 """
 _AND = " AND "
 
@@ -151,7 +154,8 @@ _LANGUAGES = ("list_distinct(list_filter("
               "lambda x: coalesce(x, '') <> ''))")
 
 # The author summary columns joined to an addon row from {ai}.
-_AUTHOR_COLUMNS = ("ai.name AS author_name, ai.github_users AS author_github_users, "
+_AUTHOR_COLUMNS = ("ai.name AS author_name, ai.github_account AS author_github_account, "
+                   "ai.github_users AS author_github_users, "
                    "ai.forum_users AS author_forum_users, ai.likes AS author_likes, "
                    "ai.last_update AS author_last_update, ai.addon_count AS author_addon_count")
 
@@ -369,7 +373,8 @@ class _State:
         return self._table("authors", snapshot, select)
 
     def author_info_table(self, snapshot: date | None) -> str:
-        return self._table("author_info", snapshot, lambda d: _AUTHOR_INFO.replace("{rel}", self.relation(d)))
+        return self._table("author_info", snapshot, lambda d: _AUTHOR_INFO.replace("{rel}", self.relation(d))
+                           .replace("{authors}", self.author_table(d)))
 
     def review_table(self, snapshot: date | None) -> str:
         return self._table("reviews", snapshot, lambda d: reviews_select(str(self.source.reviews_file(d))))
@@ -617,18 +622,19 @@ class DuckDbAddonRepository(AddonRepository):
             cursor.close()
 
     def get_author(self, author_id: int, snapshot: date | None = None) -> AuthorInfo | None:
-        rows = self._select("SELECT author_id AS id, name, github_users, forum_users, addon_count, likes, last_update "
-                            "FROM {ai} "
+        rows = self._select("SELECT author_id AS id, name, github_account, github_users, forum_users, addon_count, "
+                            "likes, last_update FROM {ai} "
                             "WHERE author_id = ?", [author_id], snapshot)
         return AuthorInfo.model_validate(rows[0]) if rows else None
 
     def find_authors(self, name: str, snapshot: date | None = None) -> list[AuthorInfo]:
         key = name.strip().lower()
-        rows = self._select("SELECT author_id AS id, name, github_users, forum_users, addon_count, likes, last_update "
-                            "FROM {ai} "
-                            "WHERE lower(name) = ? OR list_contains(list_transform(github_users, lambda u: lower(u)), ?) "
+        rows = self._select("SELECT author_id AS id, name, github_account, github_users, forum_users, addon_count, "
+                            "likes, last_update FROM {ai} "
+                            "WHERE lower(name) = ? OR lower(github_account) = ? "
+                            "OR list_contains(list_transform(github_users, lambda u: lower(u)), ?) "
                             "OR list_contains(list_transform(forum_users, lambda u: lower(u)), ?) "
-                            "ORDER BY addon_count DESC, author_id", [key, key, key], snapshot)
+                            "ORDER BY addon_count DESC, author_id", [key, key, key, key], snapshot)
         return [AuthorInfo.model_validate(row) for row in rows]
 
     def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:

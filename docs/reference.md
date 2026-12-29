@@ -48,16 +48,17 @@ Examples: which author published the most addons: `by=author`; whose addons have
 
 ### Authors
 
-AnkiWeb publishes no author names. The dataset groups addons into derived AnkiWeb authors (`author_id`, see
-[Dataset notes](dataset-notes.md#authors)), and the server gives each one a summary: `name`, `github_users`,
-`forum_users`, `addon_count`, `likes` (summed) and `last_update`. It appears as `author` in `get_addon` and
-`list_addons_by_author`, as `author_name` on cards, in `top_authors` and as the group label of
-`group_addons(by=author)`.
+AnkiWeb publishes no author names. The dataset groups addons into derived AnkiWeb authors (`author_id`, see [Dataset
+notes](dataset-notes.md#authors)), and the server gives each one a summary: `name`, `github_account` (the author's
+own GitHub account, null when none is certain), `github_users` (the owners of their repos), `forum_users`,
+`addon_count`, `likes` (summed) and `last_update`. It appears as `author` in `get_addon` and `list_addons_by_author`,
+as `author_name` on cards, in `top_authors` and as the group label of `group_addons(by=author)`.
 
 `list_addons_by_author(author_name=...)` finds authors by name: a name matches an author when it equals, ignoring
-case, the author's whole `name` or one of their `github_users` or `forum_users`. It lists the addons of every matching
-author and returns those authors as `authors` (and as `author` when exactly one matches); `authors` is empty when no
-author has the name. On a snapshot without author data it fails instead and points to `github_user`.
+case, the author's whole `name`, their `github_account` or one of their `github_users` or `forum_users`. It lists the
+addons of every matching author and returns those authors as `authors` (and as `author` when exactly one matches);
+`authors` is empty when no author has the name. On a snapshot without author data it fails instead and points to
+`github_user`.
 
 ### Inspect one addon
 

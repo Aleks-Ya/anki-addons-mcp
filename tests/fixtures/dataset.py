@@ -34,6 +34,8 @@ SAME_AUTHOR = 1009
 
 # AnkiWeb author groups of the latest snapshot; the id is the smallest addon id of the group.
 ALICE_ADDONS = [KANJI, NO_GITHUB, SAME_AUTHOR]
+# The authors with a certain GitHub account. LEGACY's author renamed theirs: the repo still names the old owner, dave.
+GITHUB_ACCOUNTS = {KANJI: "Alice", LEGACY: "Dave-New"}
 
 TAGS = [
     Tag(name="card-creation", group="function", description="Building notes from text"),
@@ -438,6 +440,7 @@ def authors_of(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "likes": sum(w["likes"] for w in web), "dislikes": sum(w["dislikes"] for w in web),
             "first_update": min(updates, default=None), "last_update": max(updates, default=None),
             "anki_contributions": max(contributions, default=None),
+            "github_account": GITHUB_ACCOUNTS.get(author_id),
         })
     return sorted(rows, key=lambda r: (-r["addon_count"], r["author_id"]))
 
@@ -446,10 +449,10 @@ _AUTHOR_SCHEMA = pa.schema([("author_id", pa.int64()), ("addon_count", pa.int64(
                             ("addon_ids", pa.list_(pa.int64())), ("forked_addon_count", pa.int64()),
                             ("shared_item_count", pa.int64()), ("likes", pa.int64()), ("dislikes", pa.int64()),
                             ("first_update", pa.date32()), ("last_update", pa.date32()),
-                            ("anki_contributions", pa.int64())])
+                            ("anki_contributions", pa.int64()), ("github_account", pa.string())])
 # The dataset version each snapshot was built with: the OLD one before the license rule, the authors table,
-# forum.created_by, forum.shared_with and the Anki contributions.
-_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.6"}
+# forum.created_by, forum.shared_with, the Anki contributions and the GitHub accounts.
+_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.7"}
 
 
 def _metadata(snapshot: date) -> dict[str, str]:

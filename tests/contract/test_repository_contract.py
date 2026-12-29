@@ -51,7 +51,7 @@ def test_list_snapshots(repository: AddonRepository) -> None:
     assert [s.latest for s in snapshots] == [False, True]
     assert snapshots[1].script_version == "9.9.9"
     assert snapshots[1].report_generation_date == "2026-10-01T09:30:27"
-    assert [s.dataset_version for s in snapshots] == ["2.0", "2.6"]
+    assert [s.dataset_version for s in snapshots] == ["2.0", "2.7"]
 
 
 def test_get_addon(repository: AddonRepository) -> None:
@@ -297,8 +297,8 @@ def test_author_on_cards(repository: AddonRepository) -> None:
 
 
 # KANJI's contact_author topic names alice on the forum; GitHub names her first.
-ALICE = AuthorInfo(id=KANJI, name="Alice", github_users=["Alice"], forum_users=["alice"], addon_count=3, likes=181,
-                   last_update="2026-09-20")
+ALICE = AuthorInfo(id=KANJI, name="Alice", github_account="Alice", github_users=["Alice"], forum_users=["alice"],
+                   addon_count=3, likes=181, last_update="2026-09-20")
 
 
 def test_author_summary(repository: AddonRepository) -> None:
@@ -322,6 +322,22 @@ def test_author_name_without_github_owner(repository: AddonRepository) -> None:
     details = repository.get_addon(VIBE)
     assert details is not None
     assert details.author == vibe
+
+
+def test_github_account_names_the_author(repository: AddonRepository) -> None:
+    # The repo of LEGACY still names the old owner: the account wins as the name, and both find the author.
+    legacy = repository.get_author(LEGACY)
+    assert legacy is not None
+    assert (legacy.name, legacy.github_account, legacy.github_users) == ("Dave-New", "Dave-New", ["dave"])
+    details = repository.get_addon(LEGACY)
+    assert details is not None
+    assert details.author == legacy
+    assert repository.find_authors("dave-new") == repository.find_authors("DAVE") == [legacy]
+    card = repository.find(AddonQuery(filters=AddonFilters(addon_ids=[LEGACY]))).items[0]
+    assert card.author_name == "Dave-New"
+    listed = {a.id: a for a in repository.list_authors(AuthorSort.ADDONS, 100)}
+    assert (listed[LEGACY].name, listed[LEGACY].github_account) == ("Dave-New", "Dave-New")
+    assert (listed[OCCLUSION].name, listed[OCCLUSION].github_account) == ("bob", None)
 
 
 def test_forum_users_only_from_reliable_topics(repository: AddonRepository) -> None:
@@ -709,8 +725,9 @@ def test_list_anki_versions(repository: AddonRepository) -> None:
 
 def test_list_authors(repository: AddonRepository) -> None:
     alice = repository.list_authors(AuthorSort.ADDONS, 1)[0]
-    assert alice == AuthorSummary(id=KANJI, name="Alice", github_users=["Alice"], forum_users=["alice"], addon_count=3,
-                                  addon_ids=ALICE_ADDONS, forked_addon_count=2, shared_item_count=3, likes=181,
+    assert alice == AuthorSummary(id=KANJI, name="Alice", github_account="Alice", github_users=["Alice"],
+                                  forum_users=["alice"], addon_count=3, addon_ids=ALICE_ADDONS, forked_addon_count=2,
+                                  shared_item_count=3, likes=181,
                                   dislikes=6, first_update="2025-11-11", last_update="2026-09-20",
                                   anki_contributions=3)
     assert alice.approval == 0.9318

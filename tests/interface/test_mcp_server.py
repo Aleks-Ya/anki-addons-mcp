@@ -86,7 +86,7 @@ async def test_output_schemas_are_portable(client: Client) -> None:
 async def test_list_snapshots_keeps_the_timestamp_as_published(client: Client) -> None:
     snapshots = (await call(client, "list_snapshots"))["result"]
     assert snapshots[1]["report_generation_date"] == "2026-10-01T09:30:27"
-    assert [s["dataset_version"] for s in snapshots] == ["2.0", "2.6"]
+    assert [s["dataset_version"] for s in snapshots] == ["2.0", "2.7"]
 
 
 async def test_lists_prompts_and_resources(client: Client) -> None:
@@ -341,7 +341,8 @@ async def test_top_authors(client: Client) -> None:
 async def test_list_addons_by_ankiweb_author(client: Client) -> None:
     author = await call(client, "list_addons_by_author", addon_id=KANJI)
     assert author["total"] == 3
-    assert author["author"] == {"id": KANJI, "name": "Alice", "github_users": ["Alice"], "forum_users": ["alice"],
+    assert author["author"] == {"id": KANJI, "name": "Alice", "github_account": "Alice",
+                                "github_users": ["Alice"], "forum_users": ["alice"],
                                 "addon_count": 3,
                                 "likes": 181, "last_update": "2026-09-20"}
     assert author["items"][0]["author_name"] == "Alice"

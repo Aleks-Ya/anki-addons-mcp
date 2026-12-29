@@ -136,22 +136,28 @@ def test_forum_shared_with_and_owner_anki_contributions_columns(duckdb_repositor
     assert result.rows == expected
 
 
-def test_authors_select_without_anki_contributions(tmp_path: Path) -> None:
-    """An authors.parquet built before dataset 2.6, like today's history/, binds anki_contributions as NULL."""
+def test_authors_select_without_optional_columns(tmp_path: Path) -> None:
+    """An authors.parquet built before dataset 2.6 binds anki_contributions and github_account as NULL."""
     path = tmp_path / "authors.parquet"
     pq.write_table(pa.table({"author_id": [1], "addon_count": [1], "addon_ids": [[1]], "forked_addon_count": [0],
                              "shared_item_count": [1], "likes": [2], "dislikes": [0],
                              "first_update": pa.array([date(2026, 1, 1)], pa.date32()),
                              "last_update": pa.array([date(2026, 2, 1)], pa.date32())}), path)
-    rows = duckdb.connect().execute(f"SELECT author_id, likes, anki_contributions FROM ({authors_select(str(path))})")
-    assert rows.fetchall() == [(1, 2, None)]
+    rows = duckdb.connect().execute("SELECT author_id, likes, anki_contributions, github_account "
+                                    f"FROM ({authors_select(str(path))})")
+    assert rows.fetchall() == [(1, 2, None, None)]
 
 
 def test_authors_table(duckdb_repository: DuckDbAddonRepository) -> None:
     assert "Table `authors`" in duckdb_repository.sql_schema()
     columns = duckdb_repository.execute_readonly("SELECT * FROM authors LIMIT 1", None, 10, 5).columns
     assert columns == ["author_id", "addon_count", "addon_ids", "forked_addon_count", "shared_item_count", "likes",
-                       "dislikes", "first_update", "last_update", "anki_contributions"]
+                       "dislikes", "first_update", "last_update", "anki_contributions", "github_account"]
+    # The account is plain text, without the quotes of the JSON it is read through.
+    accounts = duckdb_repository.execute_readonly(
+        "SELECT author_id, github_account FROM authors WHERE github_account IS NOT NULL ORDER BY author_id",
+        None, 10, 5)
+    assert accounts.rows == [[KANJI, "Alice"], [LEGACY, "Dave-New"]]
     joined = duckdb_repository.execute_readonly(
         "SELECT au.author_id, au.addon_count, count(*), au.first_update, au.last_update FROM authors au "
         "JOIN addons a ON a.author_id = au.author_id GROUP BY ALL ORDER BY au.addon_count DESC LIMIT 1", None, 10, 5)

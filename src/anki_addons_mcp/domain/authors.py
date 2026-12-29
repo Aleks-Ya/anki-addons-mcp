@@ -1,6 +1,6 @@
 """Display names of the derived AnkiWeb authors; the DuckDB adapter mirrors these rules in SQL (_AUTHOR_INFO)."""
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from anki_addons_mcp.domain.models import AddonDetails, AuthorInfo, RepoSharing
 
@@ -39,8 +39,10 @@ def _forum_users(addons: list[AddonDetails]) -> list[str]:
                    if d.forum and d.forum.created_by and d.forum.topic_source in RELIABLE_TOPIC_SOURCES)
 
 
-def author_infos(addons: Iterable[AddonDetails]) -> dict[int, AuthorInfo]:
-    """The author summary of every author of a snapshot, by author id."""
+def author_infos(addons: Iterable[AddonDetails],
+                 accounts: Mapping[int, str | None] | None = None) -> dict[int, AuthorInfo]:
+    """The author summary of every author of a snapshot, by author id; accounts are the known GitHub accounts."""
+    accounts = accounts or {}
     groups: dict[int, list[AddonDetails]] = defaultdict(list)
     for details in addons:
         if details.author is not None:
@@ -49,11 +51,12 @@ def author_infos(addons: Iterable[AddonDetails]) -> dict[int, AuthorInfo]:
     for author_id, group in groups.items():
         github_users = _github_users(group)
         forum_users = _forum_users(group)
+        account = accounts.get(author_id)
         best = min(group, key=lambda d: (-d.anki_web.likes, d.id))
         updates = [d.anki_web.update_date for d in group if d.anki_web.update_date]
         result[author_id] = AuthorInfo(
             id=author_id, addon_count=len(group),
-            name=", ".join(github_users or forum_users) or FALLBACK_PREFIX + best.anki_web.title,
-            github_users=github_users, forum_users=forum_users, likes=sum(d.anki_web.likes for d in group),
-            last_update=max(updates, default=None))
+            name=account or ", ".join(github_users or forum_users) or FALLBACK_PREFIX + best.anki_web.title,
+            github_account=account, github_users=github_users, forum_users=forum_users,
+            likes=sum(d.anki_web.likes for d in group), last_update=max(updates, default=None))
     return result

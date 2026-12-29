@@ -100,7 +100,7 @@ FLAT_COLUMNS: list[tuple[str, str, str]] = [
      "TRY_CAST(json_extract(to_json(github), '$.owner_anki_contributions') AS BIGINT)",
      ("BIGINT, commits the repo owner made to Anki itself (ankitects/anki), counting only commits made with a GitHub "
       "account: a sign of knowing Anki's internals; 0 for an owner who made none, an organization included; NULL "
-      "without a repo and in snapshots built before dataset 2.6")),
+      "without a repo and in snapshots before 2026-12-29")),
     ("github_fork_source", "github.fork_source",
      "VARCHAR, root repo (owner/repo) of the GitHub fork network when the repo is a GitHub fork"),
     ("github_languages", "github.languages", "VARCHAR[], the names of github_language_bytes, most bytes first"),
@@ -264,10 +264,14 @@ AUTHOR_COLUMNS: list[tuple[str, str, str]] = [
     ("last_update", "DATE", "newest update_date of the addons"),
     ("anki_contributions", "BIGINT",
      ("the largest addons.github_owner_anki_contributions of the author's addons; NULL when none of them has a "
-      "GitHub repo, and in snapshots built before dataset 2.6")),
+      "GitHub repo, and in snapshots before 2026-12-29")),
+    ("github_account", "VARCHAR",
+     ("the author's own GitHub account; NULL when none is certain, and in snapshots built before dataset 2.7; can "
+      "differ from addons.github_user, the owner of a repo")),
 ]
 # Columns an authors.parquet can lack: older dataset versions did not write them. Read through to_json, as NULL there.
-_OPTIONAL_AUTHOR_COLUMNS = frozenset({"anki_contributions"})
+# Scalars only: json_extract_string gives the text of a value, without the JSON quotes of a string.
+_OPTIONAL_AUTHOR_COLUMNS = frozenset({"anki_contributions", "github_account"})
 _DENIED_FUNCTIONS = frozenset({"getenv", "current_setting"})
 
 
@@ -296,7 +300,7 @@ def authors_select(parquet_path: str | None) -> str:
         nulls = ", ".join(f"NULL::{kind} AS {name}" for name, kind, _ in AUTHOR_COLUMNS)
         return f"SELECT {nulls} WHERE false"
     escaped = parquet_path.replace("'", "''")
-    columns = ", ".join(f"TRY_CAST(json_extract(to_json(t), '$.{name}') AS {kind}) AS {name}"
+    columns = ", ".join(f"TRY_CAST(json_extract_string(to_json(t), '$.{name}') AS {kind}) AS {name}"
                         if name in _OPTIONAL_AUTHOR_COLUMNS else f"{name}::{kind} AS {name}"
                         for name, kind, _ in AUTHOR_COLUMNS)
     return f"SELECT {columns} FROM read_parquet('{escaped}') t"

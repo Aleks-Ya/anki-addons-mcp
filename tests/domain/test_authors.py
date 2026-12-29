@@ -24,6 +24,14 @@ def test_github_users_win_over_forum_users() -> None:
     assert _author(_addon(1, user="gh", opener="fo")) == ("gh", ["gh"], ["fo"])
 
 
+def test_github_account_wins_over_all_users() -> None:
+    records = [to_details(_addon(1, user="org", opener="fo"))]
+    info = author_infos(records, {1: "me"})[1]
+    assert (info.name, info.github_account, info.github_users, info.forum_users) == ("me", "me", ["org"], ["fo"])
+    unknown = author_infos(records, {1: None})[1]
+    assert (unknown.name, unknown.github_account) == ("org", None)
+
+
 @pytest.mark.parametrize("topic_source", ["contact_author", "override"])
 def test_reliable_topic_names_an_author_without_github(topic_source: str) -> None:
     assert _author(_addon(1, opener="fo", topic_source=topic_source)) == ("fo", [], ["fo"])

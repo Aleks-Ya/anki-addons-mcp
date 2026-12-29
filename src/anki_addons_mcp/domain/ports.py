@@ -77,8 +77,9 @@ class AddonRepository(ABC):
 
     @abstractmethod
     def find_authors(self, name: str, snapshot: date | None = None) -> list[AuthorInfo]:
-        """Authors whose name, or one of whose github_users or forum_users, equals name case-insensitively (name is
-        stripped); most addons first, then by author_id. Empty for a snapshot without author data."""
+        """Authors whose name, github_account, or one of whose github_users or forum_users, equals name
+        case-insensitively (name is stripped); most addons first, then by author_id. Empty for a snapshot
+        without author data."""
         ...
 
     @abstractmethod

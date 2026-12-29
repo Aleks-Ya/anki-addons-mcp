@@ -251,7 +251,9 @@ class InMemoryAddonRepository(AddonRepository):
                  authors: dict[date, list[AuthorSummary]] | None = None):
         if not snapshots:
             raise ValueError("At least one snapshot is required")
-        self._authors_info = {d: author_infos(addons) for d, addons in snapshots.items()}
+        self._authors = authors or {}
+        self._authors_info = {d: author_infos(addons, {a.id: a.github_account for a in self._authors.get(d, [])})
+                              for d, addons in snapshots.items()}
         self._snapshots = {d: {a.id: self._with_author(a, self._authors_info[d]) for a in addons}
                            for d, addons in snapshots.items()}
         self._latest = max(snapshots)
@@ -261,7 +263,6 @@ class InMemoryAddonRepository(AddonRepository):
         self._anki_versions = anki_versions or {}
         self._reviews = reviews or {}
         self._packages = packages or {}
-        self._authors = authors or {}
 
     @staticmethod
     def _with_author(details: AddonDetails, infos: dict[int, AuthorInfo]) -> AddonDetails:
@@ -398,7 +399,8 @@ class InMemoryAddonRepository(AddonRepository):
         self._data(key)
         wanted = name.strip().lower()
         found = [a for a in self._authors_info[key].values()
-                 if wanted in {u.lower() for u in [a.name or "", *a.github_users, *a.forum_users]}]
+                 if wanted in {u.lower() for u in [a.name or "", a.github_account or "", *a.github_users,
+                                                *a.forum_users]}]
         return sorted(found, key=lambda a: (-a.addon_count, a.id))
 
     def group_addons(self, query: GroupQuery, snapshot: date | None = None) -> GroupedAddons:

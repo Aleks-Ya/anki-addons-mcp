@@ -271,18 +271,19 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
 
     @mcp.tool(annotations=READ_ONLY, description=(
         "All addons of one author. Give exactly one of: author_name (an author's name: the author_name of addon "
-        "cards, or one of an author's github_users or forum_users), author_id (the derived AnkiWeb author of addon "
-        "cards), addon_id (the AnkiWeb author of that addon), or github_user (addons whose GitHub repository the "
-        "user owns). To find an author by a name, one seen in author_name, github_users or forum_users or one a user "
-        "asks about, use author_name: it lists the addons of every author with that name, not loose text matches "
-        "as search_addons does. Author names are GitHub or Anki Forum usernames; people's real names are not in "
-        "the data. AnkiWeb authors are derived from AnkiWeb's 'shared by this author' lists and are missing in "
+        "cards, or an author's github_account or one of their github_users or forum_users), author_id (the derived "
+        "AnkiWeb author of addon cards), addon_id (the AnkiWeb author of that addon), or github_user (addons whose "
+        "GitHub repository the user owns). To find an author by a name, one seen in author_name, github_account, github_users or forum_users or "
+        "one a user asks about, use author_name: it lists the addons of every author with that name, not loose "
+        "text matches as search_addons does. Author names are GitHub or Anki Forum usernames; people's real names are not in "
+        "the data. AnkiWeb authors are derived from AnkiWeb's 'shared by this author' lists, AnkiWeb "
+        "accounts that name the same GitHub account counting as one author, and are missing in "
         "snapshots collected before authors were tracked; use github_user there." + _CATALOG_HINT))
     def list_addons_by_author(
         author_name: Annotated[str | None, Field(
-            description="Name of an AnkiWeb author: the author_name of a card, or one of the author's github_users or "
-                        "forum_users, e.g. 'dae'. Case-insensitive, whole-name match; lists the addons of every "
-                        "author with that name (authors gives them)")] = None,
+            description="Name of an AnkiWeb author: the author_name of a card, or the author's github_account or "
+                        "one of their github_users or forum_users, e.g. 'dae'. Case-insensitive, whole-name match; lists "
+                        "the addons of every author with that name (authors gives them)")] = None,
         author_id: AuthorId = None,
         addon_id: Annotated[int | None, Field(description="Any addon of the author")] = None,
         github_user: Annotated[str | None, Field(
@@ -386,7 +387,8 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
         "shared on AnkiWeb with shared decks (shared_items), their newest addon update (recently_updated) or the "
         "commits the owners of their GitHub repos made to Anki itself (anki_contributions). Each author comes with "
         "the addon ids, fork count and update date range; list_addons_by_author(author_id) gives the addon cards. "
-        "Authors are derived from AnkiWeb's 'shared by this author' lists, and author_id is an anonymous label. "
+        "Authors are derived from AnkiWeb's 'shared by this author' lists, AnkiWeb accounts that name the same GitHub "
+        "account counting as one author, and author_id is an anonymous label. "
         "Empty for snapshots without the authors table: those before 2026-11-01, and those built before dataset "
         "2.3." + _CATALOG_HINT))
     def top_authors(metric: AuthorSort = AuthorSort.ADDONS, limit: Limit = 10,

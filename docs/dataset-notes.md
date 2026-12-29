@@ -35,17 +35,22 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
 
 `github.owner_anki_contributions` in `get_addon` is the number of commits the owner of the addon's GitHub repo made
 to Anki itself (`ankitects/anki`), counting only commits made with a GitHub account: a sign the owner knows Anki's
-internals. It is 0 for an owner who made none, an organization included, and a renamed or transferred repo counts
-its current owner. `top_authors` shows the largest count among an author's addons as `anki_contributions` and ranks
-by it with `metric=anki_contributions`.
+internals. It is 0 for an owner who made none, an organization included, and a renamed or transferred repo counts its
+current owner. It is null in the snapshots before 2026-12-29, collected before these counts were. `top_authors` shows
+the largest count among an author's addons as `anki_contributions` and ranks by it with `metric=anki_contributions`.
 
 ## Authors
 
 AnkiWeb shows no author names or ids. The dataset groups addons into authors through the "The author has shared N
 other item(s)" lists of the addon pages: `author_id` is the smallest addon id of the group, an anonymous label that
-can change between snapshots. The server names each author by the GitHub owners of their addons, most addons first
-(at most 3; owners differing only in case are one). A repo shared with another author's addon does not count, as its
-owner may be that author. An author without such a repo, about half of them, is named by the Anki Forum users who
+can change between snapshots. One person can publish from several AnkiWeb accounts: since dataset 2.7, groups whose
+Contact Author links name the same GitHub user account are one author.
+
+`github_account` is that account, null when none is certain (over half the authors). The server names an author by it.
+It can differ from the owners of the author's repos (`github_users`), e.g. when a repo belongs to an organization or
+its link has the account's old name. An author without a known account is named by the GitHub owners of their addons,
+most addons first (at most 3; owners differing only in case are one). A repo shared with another author's addon does
+not count, as its owner may be that author. An author without such a repo either is named by the Anki Forum users who
 opened the support topics of their addons (`forum_users`, ranked the same way), counting only topics found through
 the AnkiWeb Contact Author link or set by hand: other topics may have been opened by a user, e.g. to report a
 problem. This names about 40 more authors. The rest are named `author of <title of their most-liked addon>`. A GitHub
@@ -60,7 +65,7 @@ daily `latest/` instead: its date changes every day and is not kept in history, 
 Older snapshots lack data that was added to the dataset later. A daily update rebuilds only `latest/`, so the
 monthly snapshots stay on the dataset version they were last built with until a monthly release or a reprocess of the
 history rebuilds them all; `list_snapshots` gives each snapshot's `dataset_version`. Today the monthly snapshots are on
-dataset 2.4.
+dataset 2.7, like the latest one.
 
 | Data | Missing in | Affects |
 |---|---|---|
@@ -77,8 +82,9 @@ dataset 2.4.
 | Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2: `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
 | Authors table | snapshots built before dataset 2.3; it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |
 | Forum topic opener (`forum.created_by`) | snapshots built before dataset 2.4 | `get_addon` `forum`, `query_sql` `forum_created_by` (null), author `forum_users` (empty) and names |
-| Forum topics found by `topic_code`; shared topics (`forum.shared_with`) | snapshots built before dataset 2.5 (today every `history/` snapshot) | `get_addon` `forum` (`shared_with` null), `query_sql` `forum_shared_with` (null), the `assess_maintenance` shared topic note |
-| Contributions to Anki (`github.owner_anki_contributions`, the authors' `anki_contributions`) | snapshots built before dataset 2.6 (today every `history/` snapshot) | `get_addon` `github`, `top_authors` (null, ranked last by `anki_contributions`), `query_sql` `github_owner_anki_contributions` and `authors.anki_contributions` (null) |
+| Forum topics found by `topic_code`; shared topics (`forum.shared_with`) | snapshots built before dataset 2.5; `topic_code` topics also in snapshots before 2026-11-01 | `get_addon` `forum` (`shared_with` null), `query_sql` `forum_shared_with` (null), the `assess_maintenance` shared topic note |
+| Contributions to Anki (`github.owner_anki_contributions`, the authors' `anki_contributions`) | snapshots before 2026-12-29 (collected before the counts were) | `get_addon` `github`, `top_authors` (null, ranked last by `anki_contributions`), `query_sql` `github_owner_anki_contributions` and `authors.anki_contributions` (null) |
+| The author's GitHub account (`github_account`), AnkiWeb accounts of one GitHub user merged | snapshots built before dataset 2.7; there are no authors before 2026-11-01 anyway | author summaries and names (named by `github_users`), `list_addons_by_author` by `author_name`, `query_sql` `authors.github_account` (null) |
 
 History tools (`get_addon_history`, `diff_snapshots`) download older snapshots on first use, which can take a
 minute.
