@@ -112,6 +112,7 @@ def _github(row: dict[str, Any]) -> GithubInfo:
         manifest_path=row["github_manifest_path"],
         shared_with=_list(row["github_shared_with"]),
         repo_sharing=row["github_repo_sharing"],
+        owner_anki_contributions=row["github_owner_anki_contributions"],
         dependencies=_list(row["github_dependencies"]),
         ai_tooling_markers=_list(row["github_ai_tooling_markers"]),
         fork_source=row["github_fork_source"],
@@ -150,6 +151,7 @@ def _forum(row: dict[str, Any]) -> ForumInfo | None:
         posts_count=row["forum_posts_count"],
         topic_source=row["forum_topic_source"],
         created_by=row["forum_created_by"],
+        shared_with=None if row["forum_shared_with"] is None else _list(row["forum_shared_with"]),
     )
 
 

@@ -19,13 +19,25 @@ Some fields are produced by an LLM and may be wrong; the server labels them as s
 - **Shared repos.** Addons in `github.shared_with` have the same repo, so stars, commits, issues and releases
   repeat across them: count each repo once before summing in `query_sql`. `github.manifest` is the addon's own
   manifest in such a repo, and null when none is clearly its own.
+- **Shared forum topics.** Addons in `forum.shared_with` have the same Anki Forum topic, usually a support topic an
+  author keeps for several addons, so its posts count, last post and opener repeat across them: count each topic
+  once before summing in `query_sql`. `assess_maintenance` says when the forum signals belong to a shared topic.
 - **Forum topics.** `forum.topic_source` in `get_addon` tells how the topic was matched: `override`,
   `contact_author`, `ai`, `most_linked`, `title_match`, `topic_link` (the topic's first post links the addon's AnkiWeb
-  page; it wins over `title_match`) or `package_link` (a file of the newest package links the topic).
+  page; it wins over `title_match`), `package_link` (a file of the newest package links the topic) or `topic_code`
+  (the topic's first post names the addon's AnkiWeb code without linking it).
   `forum.created_by` is the forum user who opened the topic: often the addon's author, but not always, e.g. a user
   who opened it to report a problem.
 - **Maintenance label.** `assess_maintenance` labels an addon by dates and the archived flag only; a stable addon
   can go long without a commit and still answer its users, so read its signals too.
+
+## Contributions to Anki
+
+`github.owner_anki_contributions` in `get_addon` is the number of commits the owner of the addon's GitHub repo made
+to Anki itself (`ankitects/anki`), counting only commits made with a GitHub account: a sign the owner knows Anki's
+internals. It is 0 for an owner who made none, an organization included, and a renamed or transferred repo counts
+its current owner. `top_authors` shows the largest count among an author's addons as `anki_contributions` and ranks
+by it with `metric=anki_contributions`.
 
 ## Authors
 
@@ -46,8 +58,9 @@ Snapshots are monthly (`history/`). On a branch revision (`v2`, the default, or 
 daily `latest/` instead: its date changes every day and is not kept in history, so `diff_snapshots` and the
 `monthly_ecosystem_digest` prompt without `from_snapshot` compare the newest monthly snapshot with a partial month.
 Older snapshots lack data that was added to the dataset later. A daily update rebuilds only `latest/`, so the
-monthly snapshots stay on the dataset version of the last monthly release until the next one rebuilds them all;
-`list_snapshots` gives each snapshot's `dataset_version`.
+monthly snapshots stay on the dataset version they were last built with until a monthly release or a reprocess of the
+history rebuilds them all; `list_snapshots` gives each snapshot's `dataset_version`. Today the monthly snapshots are on
+dataset 2.4.
 
 | Data | Missing in | Affects |
 |---|---|---|
@@ -60,10 +73,12 @@ monthly snapshots stay on the dataset version of the last monthly release until 
 | Package license, ClamAV scan | snapshots before 2026-11-01 (they need packages) | `get_addon_packages`, `get_addon` package |
 | Addon license from the package (`package_file`, `package_header`) | snapshots before 2026-11-01: the license comes from GitHub, the README or the description only | `license` on cards and in `get_addon` |
 | AnkiWeb authors | snapshots collected before authors were tracked | `list_addons_by_author` by `author_name`/`author_id`/`addon_id`, `author_id` filter; use `github_user` instead |
-| Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1 (today every `history/` snapshot), which also have fewer forum topics | `get_addon` `forum` |
-| Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2 (today every `history/` snapshot): `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
-| Authors table | snapshots built before dataset 2.3 (today every `history/` snapshot); it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |
-| Forum topic opener (`forum.created_by`) | snapshots built before dataset 2.4 (today every `history/` snapshot) | `get_addon` `forum`, `query_sql` `forum_created_by` (null), author `forum_users` (empty) and names |
+| Forum topics found by `topic_link`/`package_link` | snapshots built before dataset 2.1, which also have fewer forum topics | `get_addon` `forum` |
+| Assumed license (`ankiweb_terms`) | snapshots built before dataset 2.2: `license` is null where no source names one | `license` on cards and in `get_addon`, `get_statistics` |
+| Authors table | snapshots built before dataset 2.3; it would be empty before 2026-11-01 anyway, as those have no authors | `top_authors` (empty), `query_sql` `authors` (empty) |
+| Forum topic opener (`forum.created_by`) | snapshots built before dataset 2.4 | `get_addon` `forum`, `query_sql` `forum_created_by` (null), author `forum_users` (empty) and names |
+| Forum topics found by `topic_code`; shared topics (`forum.shared_with`) | snapshots built before dataset 2.5 (today every `history/` snapshot) | `get_addon` `forum` (`shared_with` null), `query_sql` `forum_shared_with` (null), the `assess_maintenance` shared topic note |
+| Contributions to Anki (`github.owner_anki_contributions`, the authors' `anki_contributions`) | snapshots built before dataset 2.6 (today every `history/` snapshot) | `get_addon` `github`, `top_authors` (null, ranked last by `anki_contributions`), `query_sql` `github_owner_anki_contributions` and `authors.anki_contributions` (null) |
 
 History tools (`get_addon_history`, `diff_snapshots`) download older snapshots on first use, which can take a
 minute.

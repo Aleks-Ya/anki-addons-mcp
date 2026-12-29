@@ -23,6 +23,7 @@ class AuthorSort(StrEnum):
     RATING = "rating"
     SHARED_ITEMS = "shared_items"
     RECENTLY_UPDATED = "recently_updated"
+    ANKI_CONTRIBUTIONS = "anki_contributions"
 
 
 class AddonFilters(BaseModel):

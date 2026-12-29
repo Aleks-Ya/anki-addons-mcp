@@ -238,6 +238,7 @@ _AUTHOR_SORT: dict[AuthorSort, Callable[[AuthorSummary], Any]] = {
     AuthorSort.RATING: lambda a: approval_score(a.likes, a.dislikes),
     AuthorSort.SHARED_ITEMS: lambda a: a.shared_item_count,
     AuthorSort.RECENTLY_UPDATED: lambda a: a.last_update,
+    AuthorSort.ANKI_CONTRIBUTIONS: lambda a: a.anki_contributions,
 }
 
 

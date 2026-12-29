@@ -17,7 +17,7 @@ see [Dataset notes](dataset-notes.md).
 | `find_similar_addons` | Find addons similar to a given one: shared wording, topics, AI tags, author, fork relation, copies or a shared GitHub repo |
 | `list_addons_by_author` | List the addons of an AnkiWeb author by name (`author_name`), by `author_id` or by any of their addons (`addon_id`), with the [author summary](#authors); or the addons of a GitHub user's repositories (`github_user`) |
 | `top_addons` | Leaderboard by rating, likes, stars, forum posts or recency, optionally within one AI tag |
-| `top_authors` | Leaderboard of AnkiWeb authors by addon count (default), summed likes, approval of the summed votes (`rating`), items shared on AnkiWeb or newest update; each with the addon ids, fork count and update date range. Empty for snapshots without the dataset's `authors` table (see [Availability by snapshot](dataset-notes.md#availability-by-snapshot)) |
+| `top_authors` | Leaderboard of AnkiWeb authors by addon count (default), summed likes, approval of the summed votes (`rating`), items shared on AnkiWeb, newest update or the commits the owners of their GitHub repos made to Anki itself (`anki_contributions`); each with the addon ids, fork count, update date range and `anki_contributions`. Empty for snapshots without the dataset's `authors` table (see [Availability by snapshot](dataset-notes.md#availability-by-snapshot)) |
 
 These tools return compact addon cards. A card's `primary_language` is the main programming language of the newest
 package, else of the GitHub repo. A card's `ai_development` shows evidence of AI-assisted development: `tooling` lists
@@ -63,7 +63,7 @@ author has the name. On a snapshot without author data it fails instead and poin
 
 | Tool | Use it to |
 |---|---|
-| `get_addon` | Get the full record: AnkiWeb, GitHub (with activity and the addons sharing the repo), forum topic, newest package, license, AI summary and tags, fork relations, copies; long texts and the release list with `include` |
+| `get_addon` | Get the full record: AnkiWeb, GitHub (with activity, the addons sharing the repo and the owner's commits to Anki, `owner_anki_contributions`), forum topic (with the addons sharing it), newest package, license, AI summary and tags, fork relations, copies; long texts and the release list with `include` |
 | `get_addon_readme` | Read the GitHub README as markdown |
 | `get_addon_description` | Read the AnkiWeb description as plain text, or the author's HTML with `format=html` |
 | `get_addon_reviews` | Read AnkiWeb reviews newest first, filtered by `vote`, `contains` text and `since` date, e.g. reports of breakage on a new Anki |
@@ -121,7 +121,7 @@ unknown column points to it.
 | `updated_after`, `updated_before`, `archived` | by AnkiWeb update date or GitHub archived flag |
 | `author_id` | of one AnkiWeb author |
 | `is_fork`, `has_forks`, `fork_of` | by [fork relations](#forks) |
-| `is_duplicate`, `has_duplicates`, `duplicate_of` | by [copies](#duplicates-and-shared-repos); `is_duplicate=false` hides copies |
+| `is_duplicate`, `has_duplicates`, `duplicate_of` | by [copies](#duplicates-shared-repos-and-shared-forum-topics); `is_duplicate=false` hides copies |
 | `has_ai_declaration`, `has_ai_tooling` | whose description mentions AI use, or whose repo has AI coding tool traces |
 | `tags`, `exclude_tags` | with all / none of these AI tags (`list_tags`) |
 
@@ -147,14 +147,17 @@ The resource `anki-addons://dataset/anki-versions` explains the encoding and how
 `compare_forks` returns the family of an addon (the original, its forks and forks of forks; the same family from
 any member) with each version's place in it, compatibility, maintenance label, votes, stars and status flags.
 
-### Duplicates and shared repos
+### Duplicates, shared repos and shared forum topics
 
 `get_addon` shows `duplicate_of` (the addon this one is a copy of, with evidence `same_package` or `override`) and
 `duplicates`; addon cards carry the ids. A copy is a listing whose newest package is byte-identical to another's;
 the best rated of the group counts as the original. `github.shared_with` lists the other addons with the same GitHub
 repo and `github.repo_sharing` says whether they share an author (`same_author`, `cross_author`). Repo-level data
 (stars, commits, issues, releases) repeats across them. `find_similar_addons` lists copies and addons of the same
-repo, and `assess_maintenance` says when its GitHub signals belong to a shared repo.
+repo, and `assess_maintenance` says when its GitHub signals belong to a shared repo. In the same way,
+`forum.shared_with` lists the other addons with the same Anki Forum topic, usually a support topic an author keeps for
+several addons. Its posts count and last post repeat across them, and `assess_maintenance` says when its forum signals
+belong to a shared topic.
 
 ## Resources
 

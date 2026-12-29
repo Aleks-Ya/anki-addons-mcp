@@ -1,12 +1,16 @@
 from datetime import date
+from pathlib import Path
 
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from anki_addons_mcp.adapters.hf_parquet.repository import DuckDbAddonRepository
-from anki_addons_mcp.adapters.hf_parquet.sql import SQL_EXAMPLES, SQL_TABLES
+from anki_addons_mcp.adapters.hf_parquet.sql import SQL_EXAMPLES, SQL_TABLES, authors_select
 from anki_addons_mcp.domain.errors import InvalidQuery
 from anki_addons_mcp.domain.ports import SqlQueryable
-from tests.fixtures.dataset import KANJI, LEGACY, NEW_ADDON, OCCLUSION, OLD
+from tests.fixtures.dataset import KANJI, LEGACY, NEW_ADDON, OCCLUSION, OLD, SAME_AUTHOR
 
 
 def test_is_sql_queryable(duckdb_repository: DuckDbAddonRepository) -> None:
@@ -119,11 +123,35 @@ def test_forum_created_by_column(duckdb_repository: DuckDbAddonRepository, snaps
     assert result.rows == expected
 
 
+# Snapshots built before dataset 2.5 and 2.6 have no forum.shared_with and github.owner_anki_contributions fields:
+# the columns bind there as NULL.
+@pytest.mark.parametrize(("snapshot", "expected"), [(None, [[KANJI, [SAME_AUTHOR], 3], [OCCLUSION, [], 120]]),
+                                                    (OLD, [[KANJI, None, None], [OCCLUSION, None, None]])])
+def test_forum_shared_with_and_owner_anki_contributions_columns(duckdb_repository: DuckDbAddonRepository,
+                                                                snapshot: date | None,
+                                                                expected: list[list[object]]) -> None:
+    result = duckdb_repository.execute_readonly(
+        "SELECT id, forum_shared_with, github_owner_anki_contributions FROM addons "
+        f"WHERE id IN ({KANJI}, {OCCLUSION}) ORDER BY id = {OCCLUSION}", snapshot, 10, 5)
+    assert result.rows == expected
+
+
+def test_authors_select_without_anki_contributions(tmp_path: Path) -> None:
+    """An authors.parquet built before dataset 2.6, like today's history/, binds anki_contributions as NULL."""
+    path = tmp_path / "authors.parquet"
+    pq.write_table(pa.table({"author_id": [1], "addon_count": [1], "addon_ids": [[1]], "forked_addon_count": [0],
+                             "shared_item_count": [1], "likes": [2], "dislikes": [0],
+                             "first_update": pa.array([date(2026, 1, 1)], pa.date32()),
+                             "last_update": pa.array([date(2026, 2, 1)], pa.date32())}), path)
+    rows = duckdb.connect().execute(f"SELECT author_id, likes, anki_contributions FROM ({authors_select(str(path))})")
+    assert rows.fetchall() == [(1, 2, None)]
+
+
 def test_authors_table(duckdb_repository: DuckDbAddonRepository) -> None:
     assert "Table `authors`" in duckdb_repository.sql_schema()
     columns = duckdb_repository.execute_readonly("SELECT * FROM authors LIMIT 1", None, 10, 5).columns
     assert columns == ["author_id", "addon_count", "addon_ids", "forked_addon_count", "shared_item_count", "likes",
-                       "dislikes", "first_update", "last_update"]
+                       "dislikes", "first_update", "last_update", "anki_contributions"]
     joined = duckdb_repository.execute_readonly(
         "SELECT au.author_id, au.addon_count, count(*), au.first_update, au.last_update FROM authors au "
         "JOIN addons a ON a.author_id = au.author_id GROUP BY ALL ORDER BY au.addon_count DESC LIMIT 1", None, 10, 5)

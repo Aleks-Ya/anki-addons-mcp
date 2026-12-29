@@ -50,6 +50,9 @@ class MaintenanceSignals(BaseModel):
     github_repo_sharing: RepoSharing | None = None
     forum_last_posted_at: str | None
     forum_posts_count: int | None
+    forum_shared_with: list[int] = Field(
+        default_factory=list, description="Other addons with the same forum topic: the forum signals are the topic's, "
+                                          "not this addon's alone")
     last_activity: date | None
     days_since_last_activity: int | None
     forked_from: int | None = Field(default=None, description="Addon this one was forked from")
@@ -143,6 +146,10 @@ def _responsiveness_reasons(signals: MaintenanceSignals) -> list[str]:
     if signals.github_outside_pr_merge_share is not None:
         reasons.append(f"Outside pull requests: {signals.github_outside_pr_merge_share:.0%} of "
                        f"{signals.github_outside_prs_decided} merged.")
+    if signals.forum_shared_with:
+        count = len(signals.forum_shared_with)
+        reasons.append(f"The forum topic is shared with {count} other addon{'s' if count > 1 else ''}; its posts are "
+                       "not specific to this one.")
     return reasons
 
 
@@ -172,6 +179,7 @@ class MaintenanceService:
             ankiweb_update_date=details.anki_web.update_date,
             forum_last_posted_at=forum.last_posted_at if forum else None,
             forum_posts_count=forum.posts_count if forum else None,
+            forum_shared_with=list(forum.shared_with or []) if forum else [],
             last_activity=last_activity,
             days_since_last_activity=days,
             forked_from=details.forked_from.id if details.forked_from else None,

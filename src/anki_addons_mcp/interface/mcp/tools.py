@@ -160,7 +160,8 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
     @mcp.tool(annotations=READ_ONLY, description=(
         "Full record of one addon: AnkiWeb info and version branches, GitHub repository data, activity (commits, "
         "contributors, issues, pull requests, releases), manifest and the addons sharing the repo (shared_with), "
-        "Anki Forum topic (topic_source says how it was found, created_by who opened it), the newest package's sizes and languages, AI summary "
+        "Anki Forum topic (topic_source says how it was found, created_by who opened it, shared_with the addons with "
+        "the same topic), the newest package's sizes and languages, AI summary "
         "and tags, fork relations (forked_from, forks) and copies (duplicate_of, duplicates). Long texts, link lists "
         "and the GitHub release list are omitted unless requested in 'include'; github.release_count tells whether "
         "there are releases." + _CATALOG_HINT))
@@ -382,11 +383,12 @@ def register_tools(mcp: MCPServer, services: Services) -> None:
     @mcp.tool(annotations=READ_ONLY, description=(
         "Leaderboard of AnkiWeb authors by their number of addons (addons), the likes of their addons summed "
         "(likes), approval of those summed votes (rating, the Wilson lower bound as in top_addons), everything they "
-        "shared on AnkiWeb with shared decks (shared_items) or their newest addon update (recently_updated). Each "
-        "author comes with the addon ids, fork count and update date range; list_addons_by_author(author_id) gives "
-        "the addon cards. Authors are derived from AnkiWeb's 'shared by this author' lists, and author_id is an "
-        "anonymous label. Empty for snapshots built without the authors table: those before 2026-11-01, and the "
-        "monthly snapshots until a monthly release rebuilds them." + _CATALOG_HINT))
+        "shared on AnkiWeb with shared decks (shared_items), their newest addon update (recently_updated) or the "
+        "commits the owners of their GitHub repos made to Anki itself (anki_contributions). Each author comes with "
+        "the addon ids, fork count and update date range; list_addons_by_author(author_id) gives the addon cards. "
+        "Authors are derived from AnkiWeb's 'shared by this author' lists, and author_id is an anonymous label. "
+        "Empty for snapshots without the authors table: those before 2026-11-01, and those built before dataset "
+        "2.3." + _CATALOG_HINT))
     def top_authors(metric: AuthorSort = AuthorSort.ADDONS, limit: Limit = 10,
                     snapshot: Snapshot = "latest") -> list[AuthorSummary]:
         with tool_errors():

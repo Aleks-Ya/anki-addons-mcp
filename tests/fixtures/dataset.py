@@ -239,6 +239,19 @@ def _link_relations(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return records
 
 
+def _link_topics(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fills forum.shared_with with the other addons of the same topic, as the dataset does."""
+    by_topic: dict[int, list[int]] = {}
+    for record in records:
+        if record["forum"]:
+            by_topic.setdefault(record["forum"]["topic_id"], []).append(record["id"])
+    for record in records:
+        if record["forum"]:
+            ids = by_topic[record["forum"]["topic_id"]]
+            record["forum"]["shared_with"] = sorted(i for i in ids if i != record["id"])
+    return records
+
+
 def _activity(user: str) -> dict[str, Any]:
     return {
         "releases": [], "release_count": 0, "latest_release_tag": None, "latest_release_at": None,
@@ -274,7 +287,8 @@ def github(user: str, repo: str, *, stars: int = 0, last_commit: str | None = "2
            manifest: dict[str, Any] | None = None, readme: str | None = None,
            ai_tooling: list[str] | None = None, repo_source: str = "self_reference",
            fork_source: str | None = None, activity: dict[str, Any] | None = None,
-           shared_with: list[int] | None = None, repo_sharing: str | None = None) -> dict[str, Any]:
+           shared_with: list[int] | None = None, repo_sharing: str | None = None,
+           owner_anki_contributions: int | None = 0) -> dict[str, Any]:
     return {
         "user": user, "repo": repo, "repo_source": repo_source, "languages": languages or ["Python"], "stars": stars,
         "last_commit": last_commit,
@@ -288,6 +302,7 @@ def github(user: str, repo: str, *, stars: int = 0, last_commit: str | None = "2
         "dependencies": ["requests"] if manifest else [], "readme": readme,
         "ai_tooling_markers": ai_tooling or [], "fork_source": fork_source,
         "shared_with": shared_with or [], "repo_sharing": repo_sharing,
+        "owner_anki_contributions": owner_anki_contributions,
         **_activity(user), **(activity or {}),
     }
 
@@ -301,8 +316,8 @@ def forum(topic_id: int, posts: int, topic_source: str = "contact_author", creat
 def latest_records() -> list[dict[str, Any]]:
     # Fork families: KANJI -> NEW_ADDON -> SAME_AUTHOR (a fork of a fork) and KANJI -> NO_GITHUB (a sibling);
     # LEGACY -> VIBE. NO_GITHUB is also a copy of KANJI. KANJI and SAME_AUTHOR share a repo (given, not derived from
-    # user/repo).
-    return _link_relations([
+    # user/repo). KANJI and SAME_AUTHOR also share alice's support topic.
+    return _link_topics(_link_relations([
         addon(KANJI, "Kanji Helper", rating=130, likes=125, dislikes=5, update_date="2026-09-20",
               anki_version="25.02~", branches=[("2.1.0", "2.1.49"), ("25.02", "+")],
               description="Look up kanji stroke order and readings while reviewing japanese vocabulary.",
@@ -313,7 +328,8 @@ def latest_records() -> list[dict[str, Any]]:
               github=github("alice", "kanji-helper", stars=50, tests=12, actions=2, license="NOASSERTION",
                             topics=["japanese", "kanji"],
                             manifest=_manifest(231000, None), readme="# Kanji Helper\nStroke order for kanji.",
-                            activity=KANJI_ACTIVITY, shared_with=[SAME_AUTHOR], repo_sharing="same_author"),
+                            activity=KANJI_ACTIVITY, shared_with=[SAME_AUTHOR], repo_sharing="same_author",
+                            owner_anki_contributions=3),
               forum=forum(11, 30)),
         addon(OCCLUSION, "Image Occlusion Plus", rating=320, likes=310, dislikes=10, update_date="2026-08-01",
               anki_version="2.1.66~", branches=[("2.1.66", "25.09+")],
@@ -321,7 +337,8 @@ def latest_records() -> list[dict[str, Any]]:
               ai_summary="Creates image occlusion cards.", ai_tags=["image-occlusion", "card-creation"],
               github=github("bob", "image-occlusion", stars=500, tests=40, actions=3, license="GPL-3.0",
                             languages=["JavaScript", "Python"], topics=["image", "occlusion"],
-                            manifest=_manifest(66, -250900), readme="# Image Occlusion\nOcclude images."),
+                            manifest=_manifest(66, -250900), readme="# Image Occlusion\nOcclude images.",
+                            owner_anki_contributions=120),
               # Opened by a user reporting a problem, not by the author.
               forum=forum(22, 120, topic_source="ai", created_by="reporter")),
         addon(HEATMAP, "Review Heatmap", rating=84, likes=82, dislikes=2, update_date="2024-01-10",
@@ -329,7 +346,8 @@ def latest_records() -> list[dict[str, Any]]:
               description="Heatmap of review history with streak counter.",
               ai_tags=["statistics", "progress-tracking"],
               github=github("carol", "review-heatmap", stars=200, last_commit="2023-12-01T00:00:00",
-                            tests=None, license="AGPL-3.0", topics=["heatmap"], activity=NO_ACTIVITY)),
+                            tests=None, license="AGPL-3.0", topics=["heatmap"], activity=NO_ACTIVITY,
+                            owner_anki_contributions=None)),
         addon(LEGACY, "Legacy Scheduler", rating=350, likes=200, dislikes=150, update_date="2019-05-01",
               anki_version="2.1.0~", branches=[("2.1.0", None)], description="Old scheduler tweaks.",
               ai_tags=["scheduling", "obsolete"],
@@ -361,8 +379,9 @@ def latest_records() -> list[dict[str, Any]]:
               anki_version="23.10~", branches=[("23.10", "+")], description="Assorted utilities.",
               author_addons=ALICE_ADDONS, forked_from=(NEW_ADDON, "override"),
               github=github("Alice", "alice-utils", stars=20, topics=["utilities"], shared_with=[KANJI],
-                            repo_sharing="same_author")),
-    ])
+                            repo_sharing="same_author", owner_anki_contributions=3),
+              forum=forum(11, 30)),
+    ]))
 
 
 def old_records() -> list[dict[str, Any]]:
@@ -380,9 +399,10 @@ def old_records() -> list[dict[str, Any]]:
         # Snapshots collected before authors were tracked: an all-null column, as published.
         record["author"] = None
         record["package"] = None
-        # Built before dataset 2.4: the forum struct has no created_by field.
+        # Built before dataset 2.4 and 2.5: the forum struct has no created_by and shared_with fields.
         if record["forum"]:
             del record["forum"]["created_by"]
+            del record["forum"]["shared_with"]
         # No packages, so no duplicates; repo sharing needs the authors. shared_with and manifest_path stay.
         record["duplicate_of"] = None
         # Built before dataset 2.2: no license is assumed.
@@ -394,6 +414,8 @@ def old_records() -> list[dict[str, Any]]:
             record["github"]["readme"] = None
             record["github"]["dependencies"] = []
             record["github"].update(NO_ACTIVITY)
+            # Built before dataset 2.6: the github struct has no owner_anki_contributions field.
+            del record["github"]["owner_anki_contributions"]
     return _link_relations(list(by_id.values()))
 
 
@@ -407,12 +429,15 @@ def authors_of(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for author_id, group in groups.items():
         web = [r["anki_web"] for r in group]
         updates = [date.fromisoformat(w["update_date"]) for w in web if w["update_date"]]
+        contributions = [r["github"]["owner_anki_contributions"] for r in group
+                         if r["github"] and r["github"]["owner_anki_contributions"] is not None]
         rows.append({
             "author_id": author_id, "addon_count": len(group), "addon_ids": sorted(r["id"] for r in group),
             "forked_addon_count": sum(1 for r in group if r["forked_from"]),
             "shared_item_count": max(len(group), max(w["other_items_count"] for w in web) + 1),
             "likes": sum(w["likes"] for w in web), "dislikes": sum(w["dislikes"] for w in web),
             "first_update": min(updates, default=None), "last_update": max(updates, default=None),
+            "anki_contributions": max(contributions, default=None),
         })
     return sorted(rows, key=lambda r: (-r["addon_count"], r["author_id"]))
 
@@ -420,10 +445,11 @@ def authors_of(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 _AUTHOR_SCHEMA = pa.schema([("author_id", pa.int64()), ("addon_count", pa.int64()),
                             ("addon_ids", pa.list_(pa.int64())), ("forked_addon_count", pa.int64()),
                             ("shared_item_count", pa.int64()), ("likes", pa.int64()), ("dislikes", pa.int64()),
-                            ("first_update", pa.date32()), ("last_update", pa.date32())])
-# The dataset version each snapshot was built with: the OLD one before the license rule, the authors table and
-# forum.created_by.
-_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.4"}
+                            ("first_update", pa.date32()), ("last_update", pa.date32()),
+                            ("anki_contributions", pa.int64())])
+# The dataset version each snapshot was built with: the OLD one before the license rule, the authors table,
+# forum.created_by, forum.shared_with and the Anki contributions.
+_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.6"}
 
 
 def _metadata(snapshot: date) -> dict[str, str]:

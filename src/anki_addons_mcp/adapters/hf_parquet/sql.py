@@ -95,6 +95,12 @@ FLAT_COLUMNS: list[tuple[str, str, str]] = [
     ("github_repo_sharing", "github.repo_sharing",
      ("VARCHAR, 'same_author' or 'cross_author' when the repo is shared; NULL otherwise or when an author is "
       "unknown (always in snapshots before 2026-11-01)")),
+    # to_json: snapshots built before dataset 2.6 have no owner_anki_contributions field in the github struct.
+    ("github_owner_anki_contributions",
+     "TRY_CAST(json_extract(to_json(github), '$.owner_anki_contributions') AS BIGINT)",
+     ("BIGINT, commits the repo owner made to Anki itself (ankitects/anki), counting only commits made with a GitHub "
+      "account: a sign of knowing Anki's internals; 0 for an owner who made none, an organization included; NULL "
+      "without a repo and in snapshots built before dataset 2.6")),
     ("github_fork_source", "github.fork_source",
      "VARCHAR, root repo (owner/repo) of the GitHub fork network when the repo is a GitHub fork"),
     ("github_languages", "github.languages", "VARCHAR[], the names of github_language_bytes, most bytes first"),
@@ -177,11 +183,18 @@ FLAT_COLUMNS: list[tuple[str, str, str]] = [
       "as the addon's own topic), 'most_linked' (an unverified description link), 'title_match' (a forum Add-ons "
       "topic the page doesn't link, matched by title and confirmed by an LLM), 'topic_link' (such a topic whose "
       "first post links the addon's AnkiWeb page, by its author or confirmed by an LLM; it wins over "
-      "'title_match'), 'package_link' (such a topic a file of the newest package links, confirmed by an LLM)")),
+      "'title_match'), 'package_link' (such a topic a file of the newest package links, confirmed by an LLM), "
+      "'topic_code' (such a topic whose first post names the addon's AnkiWeb code without linking it, by its "
+      "author or confirmed by an LLM)")),
     # to_json: snapshots built before dataset 2.4 have no created_by field in the forum struct.
     ("forum_created_by", "json_extract_string(to_json(forum), '$.created_by')",
      ("VARCHAR, Anki Forum username of the user who opened the topic: often the addon's author, but not always; "
       "NULL in snapshots built before dataset 2.4")),
+    # to_json: snapshots built before dataset 2.5 have no shared_with field in the forum struct.
+    ("forum_shared_with", "TRY_CAST(json_extract(to_json(forum), '$.shared_with') AS BIGINT[])",
+     ("BIGINT[], other addons with the same forum topic, empty when not shared; forum_posts_count, "
+      "forum_last_posted_at and forum_created_by repeat across them: count each topic once before summing; NULL "
+      "without a topic and in snapshots built before dataset 2.5")),
     ("ai_summary", "ai.summary", "VARCHAR, LLM-generated summary (may be inaccurate)"),
     ("ai_model", "ai.model", "VARCHAR, model that wrote ai_summary"),
     ("ai_tags", "ai.tags", "VARCHAR[], LLM-picked tags (may be inaccurate), names from the `tags` table"),
@@ -249,7 +262,12 @@ AUTHOR_COLUMNS: list[tuple[str, str, str]] = [
     ("dislikes", "BIGINT", "sum of the addons' dislikes"),
     ("first_update", "DATE", "oldest update_date of the addons"),
     ("last_update", "DATE", "newest update_date of the addons"),
+    ("anki_contributions", "BIGINT",
+     ("the largest addons.github_owner_anki_contributions of the author's addons; NULL when none of them has a "
+      "GitHub repo, and in snapshots built before dataset 2.6")),
 ]
+# Columns an authors.parquet can lack: older dataset versions did not write them. Read through to_json, as NULL there.
+_OPTIONAL_AUTHOR_COLUMNS = frozenset({"anki_contributions"})
 _DENIED_FUNCTIONS = frozenset({"getenv", "current_setting"})
 
 
@@ -278,8 +296,10 @@ def authors_select(parquet_path: str | None) -> str:
         nulls = ", ".join(f"NULL::{kind} AS {name}" for name, kind, _ in AUTHOR_COLUMNS)
         return f"SELECT {nulls} WHERE false"
     escaped = parquet_path.replace("'", "''")
-    columns = ", ".join(f"{name}::{kind} AS {name}" for name, kind, _ in AUTHOR_COLUMNS)
-    return f"SELECT {columns} FROM read_parquet('{escaped}')"
+    columns = ", ".join(f"TRY_CAST(json_extract(to_json(t), '$.{name}') AS {kind}) AS {name}"
+                        if name in _OPTIONAL_AUTHOR_COLUMNS else f"{name}::{kind} AS {name}"
+                        for name, kind, _ in AUTHOR_COLUMNS)
+    return f"SELECT {columns} FROM read_parquet('{escaped}') t"
 
 
 def reviews_select(parquet_path: str) -> str:
@@ -306,8 +326,8 @@ TABLE_INTROS: dict[str, str] = {
     PACKAGES_VIEW: (f"the .ankiaddon packages AnkiWeb serves, one row per addon branch; join on {SQL_VIEW}.id = "
                     f"{PACKAGES_VIEW}.addon_id; empty in snapshots before 2026-11-01"),
     AUTHORS_VIEW: (f"the AnkiWeb authors, one row per {SQL_VIEW}.author_id, most addons first; join on "
-                   f"{SQL_VIEW}.author_id = {AUTHORS_VIEW}.author_id; empty in snapshots built without it: before "
-                   "2026-11-01, and the monthly snapshots until a monthly release rebuilds them"),
+                   f"{SQL_VIEW}.author_id = {AUTHORS_VIEW}.author_id; empty in snapshots without it: those before "
+                   "2026-11-01, and those built before dataset 2.3"),
 }
 SQL_TABLES = list(TABLE_INTROS)
 SQL_EXAMPLES = [

@@ -17,6 +17,10 @@ DUPLICATE_DESCRIPTION = ("Duplicates: listings whose newest packages are byte-id
                          "addon counts as the original. None in snapshots before 2026-11-01, which have no packages.")
 SHARED_REPO_DESCRIPTION = ("All repo-level fields (stars, issues, commits, releases, ...) repeat across these addons: "
                            "count each repo once before summing them.")
+SHARED_TOPIC_DESCRIPTION = ("All topic-level fields (posts_count, last_posted_at, created_by) repeat across these "
+                            "addons: count each topic once before summing them.")
+ANKI_CONTRIBUTIONS_DESCRIPTION = ("commits made to Anki itself (ankitects/anki), counting only commits made with a "
+                                  "GitHub account: a sign of knowing Anki's internals")
 GITHUB_ACTIVITY_NULL = "Null in snapshots before 2026-11-01 and when GitHub gave no answer at collection time."
 LICENSE_DESCRIPTION = ("The addon's license as an SPDX id (MIT, GPL-3.0, ...), from the first source that names one; "
                        "AGPL-3.0 with source 'ankiweb_terms' when none does, as the AnkiWeb terms assume it; null "
@@ -212,6 +216,10 @@ class GithubInfo(BaseModel):
     repo_sharing: RepoSharing | None = Field(
         default=None, description="'same_author' or 'cross_author' when the repo is shared; null otherwise or when "
                                   "an author is unknown (always in snapshots before 2026-11-01)")
+    owner_anki_contributions: int | None = Field(
+        default=None, description=f"The repo owner's {ANKI_CONTRIBUTIONS_DESCRIPTION}; 0 for an owner who made none, "
+                                  "an organization included. A renamed or transferred repo counts its current owner. "
+                                  "Null in snapshots built before dataset 2.6")
     dependencies: list[str] = Field(default_factory=list)
     ai_tooling_markers: list[str] = Field(default_factory=list)
     fork_source: str | None = Field(
@@ -277,12 +285,17 @@ class ForumInfo(BaseModel):
                                   "'title_match' (a forum Add-ons topic the page doesn't link, matched by title and "
                                   "confirmed by an LLM), 'topic_link' (such a topic whose first post links the "
                                   "addon's AnkiWeb page, by its author or confirmed by an LLM; it wins over "
-                                  "'title_match') or 'package_link' (such a topic a file of the newest package "
-                                  "links, confirmed by an LLM)")
+                                  "'title_match'), 'package_link' (such a topic a file of the newest package "
+                                  "links, confirmed by an LLM) or 'topic_code' (such a topic whose first post names the "
+                                  "addon's AnkiWeb code without linking it, by its author or confirmed by an LLM)")
     created_by: str | None = Field(
         default=None, description="Anki Forum username of the user who opened the topic: often the addon's author, "
                                   "but not always (e.g. a user who reported a problem); null in snapshots built "
                                   "before dataset 2.4")
+    shared_with: list[int] | None = Field(
+        default=None, description="Other addons with the same topic, usually a support topic an author keeps for "
+                                  "several addons; empty when not shared, null in snapshots built before dataset 2.5. "
+                                  + SHARED_TOPIC_DESCRIPTION)
 
 
 class AiInfo(BaseModel):
@@ -325,6 +338,11 @@ class AuthorSummary(AuthorInfo):
                                                "least addon_count")
     dislikes: int = Field(description="AnkiWeb dislikes of the author's addons, summed")
     first_update: str | None = Field(default=None, description="Oldest AnkiWeb update date of the author's addons")
+    anki_contributions: int | None = Field(
+        default=None, description="The largest github.owner_anki_contributions among the author's addons: the "
+                                  f"{ANKI_CONTRIBUTIONS_DESCRIPTION} by the owner of one of their repos; null when "
+                                  "none of them has a GitHub repo, and in snapshots built before dataset 2.6. "
+                                  "top_authors metric=anki_contributions sorts by it")
 
     @field_validator("first_update", "last_update", mode="before")
     @classmethod

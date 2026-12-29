@@ -96,6 +96,7 @@ _AUTHOR_SORT = {
     AuthorSort.RATING: _APPROVAL,
     AuthorSort.SHARED_ITEMS: "shared_item_count",
     AuthorSort.RECENTLY_UPDATED: "last_update",
+    AuthorSort.ANKI_CONTRIBUTIONS: "anki_contributions",
 }
 
 # The author summary of every author of a snapshot ({rel}); mirrors domain.authors.author_infos.

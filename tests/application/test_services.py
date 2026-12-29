@@ -110,7 +110,9 @@ def test_text_truncation(services: Services) -> None:
 
 def test_top(services: Services) -> None:
     assert [c.id for c in services.catalog.top(TopMetric.STARS, 2).items] == [OCCLUSION, HEATMAP]
-    assert [c.id for c in services.catalog.top(TopMetric.FORUM_POSTS, 5).items] == [OCCLUSION, KANJI, NEW_ADDON, VIBE]
+    # KANJI and SAME_AUTHOR share a topic, so its posts count for both.
+    assert ([c.id for c in services.catalog.top(TopMetric.FORUM_POSTS, 5).items]
+            == [OCCLUSION, KANJI, SAME_AUTHOR, NEW_ADDON, VIBE])
     assert services.catalog.top(TopMetric.RECENTLY_UPDATED, 1).items[0].id == VIBE
 
 
@@ -366,6 +368,16 @@ def test_maintenance_notes_shared_repo(services: Services) -> None:
             "this one.") in report.reasons
     unshared = services.maintenance.assess(OCCLUSION)
     assert not any("shared" in reason for reason in unshared.reasons)
+
+
+def test_maintenance_notes_shared_forum_topic(services: Services) -> None:
+    report = services.maintenance.assess(KANJI)
+    assert report.signals.forum_shared_with == [SAME_AUTHOR]
+    assert "The forum topic is shared with 1 other addon; its posts are not specific to this one." in report.reasons
+    # Snapshots built before dataset 2.5 do not say whether a topic is shared.
+    old = services.maintenance.assess(KANJI, OLD)
+    assert old.signals.forum_shared_with == []
+    assert not any("forum topic is shared" in reason for reason in old.reasons)
 
 
 def test_maintenance_points_abandoned_addon_to_its_forks(services: Services) -> None:

@@ -51,7 +51,7 @@ def test_list_snapshots(repository: AddonRepository) -> None:
     assert [s.latest for s in snapshots] == [False, True]
     assert snapshots[1].script_version == "9.9.9"
     assert snapshots[1].report_generation_date == "2026-10-01T09:30:27"
-    assert [s.dataset_version for s in snapshots] == ["2.0", "2.4"]
+    assert [s.dataset_version for s in snapshots] == ["2.0", "2.6"]
 
 
 def test_get_addon(repository: AddonRepository) -> None:
@@ -108,6 +108,32 @@ def test_forum_created_by_in_details(repository: AddonRepository) -> None:
     assert old.forum is not None
     assert old.forum.topic_source == "contact_author"
     assert old.forum.created_by is None
+
+
+def test_forum_shared_with_in_details(repository: AddonRepository) -> None:
+    kanji, occlusion, same_author = repository.get_addons([KANJI, OCCLUSION, SAME_AUTHOR])
+    assert kanji.forum is not None
+    assert kanji.forum.shared_with == [SAME_AUTHOR]
+    assert same_author.forum is not None
+    assert same_author.forum.shared_with == [KANJI]
+    assert occlusion.forum is not None
+    assert occlusion.forum.shared_with == []
+    # Snapshots built before dataset 2.5 lack the field: unknown, not unshared.
+    old = repository.get_addon(KANJI, OLD)
+    assert old is not None
+    assert old.forum is not None
+    assert old.forum.shared_with is None
+
+
+def test_owner_anki_contributions_in_details(repository: AddonRepository) -> None:
+    kanji, occlusion, legacy, heatmap = repository.get_addons([KANJI, OCCLUSION, LEGACY, HEATMAP])
+    assert [d.github.owner_anki_contributions if d.github else "-" for d in (kanji, occlusion, legacy, heatmap)] == [
+        3, 120, 0, None]
+    # Snapshots built before dataset 2.6 lack the field.
+    old = repository.get_addon(OCCLUSION, OLD)
+    assert old is not None
+    assert old.github is not None
+    assert old.github.owner_anki_contributions is None
 
 
 def test_list_reviews_newest_first_with_counts(repository: AddonRepository) -> None:
@@ -447,7 +473,7 @@ def test_find_text_no_match(repository: AddonRepository) -> None:
     (AddonFilters(min_stars=100), {OCCLUSION, HEATMAP}),
     (AddonFilters(has_github=False), {NO_GITHUB}),
     (AddonFilters(has_tests=True), {KANJI, OCCLUSION}),
-    (AddonFilters(has_forum=True), {KANJI, OCCLUSION, VIBE, NEW_ADDON}),
+    (AddonFilters(has_forum=True), {KANJI, OCCLUSION, VIBE, NEW_ADDON, SAME_AUTHOR}),
     (AddonFilters(language="javascript"), {OCCLUSION}),
     (AddonFilters(language="HANDLEBARS"), {KANJI}),
     # Several languages must all be found, in the repo or the package.
@@ -581,7 +607,7 @@ def test_aggregation(repository: AddonRepository) -> None:
     aggregation = repository.get_aggregation()
     assert aggregation.addon_number == 8
     assert aggregation.addon_with_github_number == 7
-    assert aggregation.addon_with_anki_forum_page_number == 4
+    assert aggregation.addon_with_anki_forum_page_number == 5
     assert aggregation.addon_with_unit_tests_number == 2
     assert repository.get_aggregation(OLD).addon_number == 8
 
@@ -685,7 +711,8 @@ def test_list_authors(repository: AddonRepository) -> None:
     alice = repository.list_authors(AuthorSort.ADDONS, 1)[0]
     assert alice == AuthorSummary(id=KANJI, name="Alice", github_users=["Alice"], forum_users=["alice"], addon_count=3,
                                   addon_ids=ALICE_ADDONS, forked_addon_count=2, shared_item_count=3, likes=181,
-                                  dislikes=6, first_update="2025-11-11", last_update="2026-09-20")
+                                  dislikes=6, first_update="2025-11-11", last_update="2026-09-20",
+                                  anki_contributions=3)
     assert alice.approval == 0.9318
 
 
@@ -695,6 +722,8 @@ def test_list_authors(repository: AddonRepository) -> None:
     (AuthorSort.RATING, [OCCLUSION, KANJI, HEATMAP, NEW_ADDON, LEGACY, VIBE]),
     (AuthorSort.SHARED_ITEMS, [KANJI, OCCLUSION, HEATMAP, LEGACY, VIBE, NEW_ADDON]),
     (AuthorSort.RECENTLY_UPDATED, [VIBE, NEW_ADDON, KANJI, OCCLUSION, HEATMAP, LEGACY]),
+    # HEATMAP's owner has no known count (GitHub gave no answer): last.
+    (AuthorSort.ANKI_CONTRIBUTIONS, [OCCLUSION, KANJI, LEGACY, VIBE, NEW_ADDON, HEATMAP]),
 ])
 def test_list_authors_sorted(repository: AddonRepository, sort: AuthorSort, expected: list[int]) -> None:
     assert [a.id for a in repository.list_authors(sort, 10)] == expected
