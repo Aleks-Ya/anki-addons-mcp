@@ -30,7 +30,7 @@ def _cached_repo(cache: Path, folder: str, files_by_sha: dict[str, dict[str, str
             link = repo / "snapshots" / sha / name
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(Path("../..") / "blobs" / content)
-    (repo / "refs" / "v2").write_text(list(files_by_sha)[-1])
+    (repo / "refs" / "v3").write_text(list(files_by_sha)[-1])
 
 
 def test_hf_prune_deletes_the_revisions_not_kept(tmp_path: Path) -> None:

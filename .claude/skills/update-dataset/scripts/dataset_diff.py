@@ -55,6 +55,7 @@ class Revision:
     name: str
     schemas: dict[str, dict[str, Columns]] = field(default_factory=dict)  # snapshot -> table -> columns
     metadata: dict[str, dict[str, object]] = field(default_factory=dict)  # snapshot -> metadata.json
+    latest_paths: dict[str, str] = field(default_factory=dict)  # table -> its file in latest/
 
     @property
     def history(self) -> list[str]:
@@ -78,7 +79,9 @@ def load_revision(api: HfApi, name: str, workers: int) -> Revision:
              for f in api.list_repo_tree(REPO_ID, path_in_repo=folder, repo_type="dataset", revision=name,
                                          recursive=True)
              if isinstance(f, RepoFile)]
-    parquet = [f for f in files if "/parquet/" in f.path and f.path.endswith(".parquet")]
+    parquet = [f for f in files if f.path.endswith(".parquet")]  # whatever the layout of a snapshot
+    if not any(_snapshot_of(f.path) == LATEST for f in parquet):
+        raise SystemExit(f"No Parquet tables in {LATEST}/ at {name}: nothing to compare")
     metadata = [f for f in files if f.path.endswith("/metadata.json")]
     fs = HfFileSystem()
 
@@ -91,7 +94,8 @@ def load_revision(api: HfApi, name: str, workers: int) -> Revision:
         result: dict[str, object] = json.loads(Path(path).read_text())
         return result
 
-    revision = Revision(name)
+    revision = Revision(name, latest_paths={Path(f.path).stem: f.path for f in parquet
+                                            if _snapshot_of(f.path) == LATEST})
     with ThreadPoolExecutor(workers) as pool:
         for file, columns in zip(parquet, pool.map(read_schema, parquet)):
             revision.schemas.setdefault(_snapshot_of(file.path), {})[Path(file.path).stem] = columns
@@ -197,9 +201,9 @@ def _values(table: pa.Table, column: str) -> pa.Array:
     return array
 
 
-def _distinct(revision: str, table: str, columns: Columns, max_distinct: int) -> dict[str, set[str] | int]:
-    path = hf_hub_download(REPO_ID, f"{LATEST}/parquet/{table}.parquet", repo_type="dataset", revision=revision)
-    wanted = [c for c, t in columns.items() if t in ("string", "large_string", "bool")]
+def _distinct(revision: Revision, table: str, max_distinct: int) -> dict[str, set[str] | int]:
+    path = hf_hub_download(REPO_ID, revision.latest_paths[table], repo_type="dataset", revision=revision.name)
+    wanted = [c for c, t in revision.latest(table).items() if t in ("string", "large_string", "bool")]
     data = pq.read_table(path, columns=sorted({c.split(".")[0].removesuffix("[]") for c in wanted}))
     result: dict[str, set[str] | int] = {}
     for column in wanted:
@@ -212,8 +216,8 @@ def cmd_values(base: Revision, target: Revision, max_distinct: int) -> None:
     section(f"Distinct values of string columns in latest/ (at most {max_distinct}; + new, - gone)")
     skipped = 0
     for table in sorted(target.tables):
-        old = _distinct(base.name, table, base.latest(table), max_distinct) if table in base.tables else {}
-        new = _distinct(target.name, table, target.latest(table), max_distinct)
+        old = _distinct(base, table, max_distinct) if table in base.tables else {}
+        new = _distinct(target, table, max_distinct)
         for column, values in sorted(new.items()):
             before = old.get(column)
             if isinstance(values, int) or isinstance(before, int):

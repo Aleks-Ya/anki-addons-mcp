@@ -8,7 +8,7 @@ disable-model-invocation: true
 # update-dataset
 
 Automates docs/maintaining.md → "Follow dataset updates", steps 1–4. The server follows the branch in `hf_revision`
-(`src/anki_addons_mcp/config.py`, `v2`) and serves every daily update of it by itself, MINOR dataset versions
+(`src/anki_addons_mcp/config.py`, `v3`) and serves every daily update of it by itself, MINOR dataset versions
 included. This skill catches the code up: it compares the commit the code was adapted to
 (`.claude/skills/update-dataset/adopted.json`) with the branch head, adapts the code and records the new commit. On a
 MAJOR update (a new branch `v{N+1}`) it also moves `hf_revision` to the new branch.

@@ -59,13 +59,13 @@ an identity.
 
 ## Availability by snapshot
 
-Snapshots are monthly (`history/`). On a branch revision (`v2`, the default, or `main`) the latest snapshot is the
+Snapshots are monthly (`history/`). On a branch revision (`v3`, the default, or `main`) the latest snapshot is the
 daily `latest/` instead: its date changes every day and is not kept in history, so `diff_snapshots` and the
 `monthly_ecosystem_digest` prompt without `from_snapshot` compare the newest monthly snapshot with a partial month.
 Older snapshots lack data that was added to the dataset later. A daily update rebuilds only `latest/`, so the
 monthly snapshots stay on the dataset version they were last built with until a monthly release or a reprocess of the
 history rebuilds them all; `list_snapshots` gives each snapshot's `dataset_version`. Today the monthly snapshots are on
-dataset 2.7, like the latest one.
+dataset 3.0, like the latest one.
 
 | Data | Missing in | Affects |
 |---|---|---|

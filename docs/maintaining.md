@@ -88,15 +88,15 @@ To create it again: `fly apps create anki-addons-mcp-staging`, optionally
 ## Follow dataset updates
 
 The server reads the dataset at the revision `hf_revision` (`src/anki_addons_mcp/config.py`), by default the branch
-`v2`. The dataset publishes these refs (its
+`v3`. The dataset publishes these refs (its
 [versioning](https://github.com/Aleks-Ya/anki-addons-dataset/blob/main/docs/dataset/versioning.md) and
 [changelog](https://github.com/Aleks-Ya/anki-addons-dataset/blob/main/docs/dataset/changelog.md)):
 
 | Revision | Gets |
 |---|---|
-| `vMAJOR` branch, e.g. `v2` (the default) | every daily update of `latest/`, never a breaking change |
+| `vMAJOR` branch, e.g. `v3` (the default) | every daily update of `latest/`, never a breaking change |
 | `main` branch | every daily update of `latest/` and every change, including breaking |
-| `vMAJOR.MINOR-<date>` tag, e.g. `v2.0-2026-12-01` | never changes; one per monthly snapshot |
+| `vMAJOR.MINOR-<date>` tag, e.g. `v3.0-2027-01-01` | never changes; one per monthly snapshot |
 
 Every `ANKI_MCP_REFRESH_INTERVAL_SECONDS` (hourly) the server checks the branch head, switches to a new one without a
 restart and deletes the cached revisions older than the one it replaced. New data and MINOR (additive) dataset
@@ -109,11 +109,11 @@ The dataset version the code is adapted to, and the HuggingFace commit it was ve
 
 1. Check the dataset version of the branch head against `adopted.json`:
    ```bash
-   uv run python -c "import json; from huggingface_hub import hf_hub_download; print(json.load(open(hf_hub_download('Ya-Alex/anki-addons', 'latest/metadata.json', repo_type='dataset', revision='v2')))['dataset_version'])"
+   uv run python -c "import json; from huggingface_hub import hf_hub_download; print(json.load(open(hf_hub_download('Ya-Alex/anki-addons', 'latest/metadata.json', repo_type='dataset', revision='v3')))['dataset_version'])"
    ```
 2. A new MINOR: read the dataset changelog since the adopted version, describe the new values and expose the new
    columns, and record the new version and commit in `adopted.json`. `hf_revision` stays.
-3. A new MAJOR comes as a new branch (`v3`): adapt the code to the breaking changes, set `hf_revision` and the
+3. A new MAJOR comes as a new branch (`v4`): adapt the code to the breaking changes, set `hf_revision` and the
    `ANKI_MCP_HF_REVISION` default in [Configuration](configuration.md) to the new branch, and update `adopted.json`.
 4. Run the tests, then start the server and check that the log shows the commit and that `list_snapshots` lists the
    newest snapshot:

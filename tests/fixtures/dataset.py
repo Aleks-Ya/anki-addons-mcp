@@ -452,7 +452,7 @@ _AUTHOR_SCHEMA = pa.schema([("author_id", pa.int64()), ("addon_count", pa.int64(
                             ("anki_contributions", pa.int64()), ("github_account", pa.string())])
 # The dataset version each snapshot was built with: the OLD one before the license rule, the authors table,
 # forum.created_by, forum.shared_with, the Anki contributions and the GitHub accounts.
-_DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.7"}
+_DATASET_VERSIONS = {OLD: "3.0", LATEST: "3.1"}
 
 
 def _metadata(snapshot: date) -> dict[str, str]:
@@ -463,21 +463,21 @@ def _metadata(snapshot: date) -> dict[str, str]:
 
 def _write_snapshot(folder: Path, records: list[dict[str, Any]], snapshot: date,
                     anki_versions: list[AnkiRelease] | None = None, with_authors: bool = False) -> None:
-    (folder / "parquet").mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.Table.from_pylist(records), folder / "parquet" / "data.parquet", compression="zstd")
-    pq.write_table(pa.Table.from_pylist([t.model_dump() for t in TAGS]), folder / "parquet" / "tags.parquet")
+    folder.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(records), folder / "data.parquet", compression="zstd")
+    pq.write_table(pa.Table.from_pylist([t.model_dump() for t in TAGS]), folder / "tags.parquet")
     reviews = [{"addon_id": addon_id, **r.model_dump()} for addon_id, rs in sorted(reviews_at(snapshot).items())
                for r in rs]
-    pq.write_table(pa.Table.from_pylist(reviews, schema=_REVIEW_SCHEMA), folder / "parquet" / "reviews.parquet")
+    pq.write_table(pa.Table.from_pylist(reviews, schema=_REVIEW_SCHEMA), folder / "reviews.parquet")
     packages = [{"addon_id": addon_id, **p.model_dump()} for addon_id, ps in sorted(packages_at(snapshot).items())
                 for p in ps]
-    pq.write_table(pa.Table.from_pylist(packages, schema=_PACKAGE_SCHEMA), folder / "parquet" / "packages.parquet")
+    pq.write_table(pa.Table.from_pylist(packages, schema=_PACKAGE_SCHEMA), folder / "packages.parquet")
     if anki_versions is not None:
         pq.write_table(pa.Table.from_pylist([r.model_dump() for r in anki_versions]),
-                       folder / "parquet" / "anki_versions.parquet")
+                       folder / "anki_versions.parquet")
     if with_authors:
         pq.write_table(pa.Table.from_pylist(authors_of(records), schema=_AUTHOR_SCHEMA),
-                       folder / "parquet" / "authors.parquet")
+                       folder / "authors.parquet")
     (folder / "metadata.json").write_text(json.dumps(_metadata(snapshot)))
 
 

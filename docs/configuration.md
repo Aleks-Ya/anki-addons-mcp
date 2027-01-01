@@ -9,10 +9,10 @@ directory. CLI flags override environment variables; `uvx anki-addons-mcp --help
 | `ANKI_MCP_HOST` / `ANKI_MCP_PORT` / `ANKI_MCP_PATH` | `--host` / `--port` / `--path` | `127.0.0.1` / `8000` / `/mcp` | HTTP binding |
 | `ANKI_MCP_ALLOWED_HOSTS` | | `[]` | JSON list of Host headers to allow (enables DNS-rebinding protection) |
 | `ANKI_MCP_BACKEND` | `--backend` | `hf_parquet` | `hf_parquet` (HuggingFace Hub) or `local_parquet` (a local copy) |
-| `ANKI_MCP_HF_REPO_ID` / `ANKI_MCP_HF_REVISION` | `--hf-revision` | `Ya-Alex/anki-addons` / `v2` | Dataset to serve; the revision is any git ref: the `v2` branch (daily updates, no breaking changes), `main` (may break), a version tag such as `v2.0-2026-12-01` or a commit SHA for reproducible results (see [Follow dataset updates](maintaining.md#follow-dataset-updates)) |
+| `ANKI_MCP_HF_REPO_ID` / `ANKI_MCP_HF_REVISION` | `--hf-revision` | `Ya-Alex/anki-addons` / `v3` | Dataset to serve; the revision is any git ref: the `v3` branch (daily updates, no breaking changes), `main` (may break), a version tag such as `v3.0-2027-01-01` or a commit SHA for reproducible results; it must hold dataset version 3.0 or newer (see [Follow dataset updates](maintaining.md#follow-dataset-updates)) |
 | `ANKI_MCP_DATA_DIR` | `--data-dir` | | Dataset directory for `local_parquet` (`latest/`, `history/<date>/`) |
 | `ANKI_MCP_CACHE_DIR` | `--cache-dir` | HF cache | Download cache |
-| `ANKI_MCP_REFRESH_INTERVAL_SECONDS` | `--refresh-interval` | `3600` | Check for a new dataset revision: picks up the daily updates of a branch (the default `v2`) and deletes cached revisions older than the replaced one; a tag or SHA never changes; `0` disables |
+| `ANKI_MCP_REFRESH_INTERVAL_SECONDS` | `--refresh-interval` | `3600` | Check for a new dataset revision: picks up the daily updates of a branch (the default `v3`) and deletes cached revisions older than the replaced one; a tag or SHA never changes; `0` disables |
 | `ANKI_MCP_WARM_UP` | | `true` | Load the latest snapshot in the background at start; `false` loads it on the first request |
 | `ANKI_MCP_SQL_ENABLED` / `_SQL_MAX_ROWS` / `_SQL_TIMEOUT_SECONDS` | `--no-sql` | `true` / `200` / `10` | `query_sql` limits |
 | `ANKI_MCP_MAINTENANCE_ACTIVE_DAYS` / `_STALE_DAYS` | | `180` / `730` | Maintenance label thresholds |
